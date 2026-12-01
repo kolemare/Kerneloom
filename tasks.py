@@ -1,4 +1,5 @@
 from invoke import task
+from invoke.exceptions import Exit
 from pathlib import Path
 import shutil
 import shlex
@@ -43,32 +44,13 @@ def test_filter(name):
     return name
 
 
-def disabled_filter(name):
-    if not name:
-        return "DISABLED_*:*DISABLED_*"
-
-    if "." not in name:
-        return f"DISABLED_{name}.*:{name}.DISABLED_*"
-
-    suite, test = name.split(".", 1)
-
-    return (
-        f"DISABLED_{suite}.{test}:"
-        f"{suite}.DISABLED_{test}:"
-        f"DISABLED_{suite}.DISABLED_{test}"
-    )
-
-
-def gtest_args(filter=None, repeat=0, disabled=False):
+def gtest_args(filter=None, repeat=0):
     args = []
 
-    selected_filter = disabled_filter(filter) if disabled else test_filter(filter)
+    selected_filter = test_filter(filter)
 
     if selected_filter:
         args.append(f"--gtest_filter={shlex.quote(selected_filter)}")
-
-    if disabled:
-        args.append("--gtest_also_run_disabled_tests")
 
     if repeat:
         args.append(f"--gtest_repeat={repeat}")
@@ -98,9 +80,12 @@ def run(ctx):
 
 @task(name="test")
 def test(ctx, filter=None, repeat=0):
-    ctx.run(f"{TEST_BINARY} {gtest_args(filter, repeat)}", pty=True)
+    if not TEST_BINARY.is_file():
+        raise Exit(
+            "Combined test executable is missing. "
+            "Run invoke build --cuda-tests or invoke build --rocm-tests.",
+            code=1,
+        )
 
-
-@task
-def spin(ctx, filter=None, repeat=0):
-    ctx.run(f"{TEST_BINARY} {gtest_args(filter, repeat, disabled=True)}", pty=True)
+    args = gtest_args(filter, repeat)
+    ctx.run(f"{shlex.quote(str(TEST_BINARY))} {args}", pty=True, echo=True)

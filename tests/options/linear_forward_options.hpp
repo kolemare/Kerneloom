@@ -136,13 +136,13 @@ namespace kl::test::options::linear_forward
                 4096,
             },
             Shape{
-                "Stress Large Non-Square",
+                "Large Non-Square",
                 5632,
                 22528,
                 11264,
             },
             Shape{
-                "Stress Demanding Odd Shape",
+                "Demanding Odd Shape",
                 5633,
                 22527,
                 11265,
