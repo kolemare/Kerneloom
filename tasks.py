@@ -82,7 +82,7 @@ def clean(ctx):
 
 
 @task
-def build(ctx, cuda=False, rocm=False, cuda_tests=False, rocm_tests=False, debug=False, jobs=16):
+def build(ctx, cuda=False, rocm=False, cuda_tests=False, rocm_tests=False, debug=False, jobs=32):
     remove(BUILD_DIR)
 
     if cuda_tests or rocm_tests:
