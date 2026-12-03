@@ -16,7 +16,22 @@ namespace kl
         if (error != cudaSuccess)
         {
             throw std::runtime_error(
-                std::string("CUDA device synchronization failed: ") +
+                std::string(
+                    "CUDA device synchronization failed: ") +
+                cudaGetErrorString(error));
+        }
+    }
+
+    void cuda_synchronize_default_stream()
+    {
+        const cudaError_t error =
+            cudaStreamSynchronize(0);
+
+        if (error != cudaSuccess)
+        {
+            throw std::runtime_error(
+                std::string(
+                    "CUDA default stream synchronization failed: ") +
                 cudaGetErrorString(error));
         }
     }

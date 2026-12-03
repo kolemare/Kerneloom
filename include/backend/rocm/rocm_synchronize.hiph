@@ -6,6 +6,8 @@ namespace kl
 
     void rocm_synchronize();
 
+    void rocm_synchronize_default_stream();
+
 }
 
 #endif // KL_ROCM_SYNCHRONIZE_HIPH

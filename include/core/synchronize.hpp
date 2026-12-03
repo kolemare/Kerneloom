@@ -9,6 +9,9 @@ namespace kl
     void synchronize(
         Device device);
 
+    void synchronize_default_stream(
+        Device device);
+
 }
 
 #endif // KL_SYNCHRONIZE_HPP

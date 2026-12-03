@@ -53,18 +53,26 @@ namespace kl
             Batch batch =
                 loader.next();
 
-            const Device device = batch.inputs().device();
+            const Device device =
+                batch.inputs().device();
+
             try
             {
-                const Tensor &prediction = forward(batch);
-                callback(prediction, batch.targets(), batch.valid_sample_count());
+                const Tensor &prediction =
+                    forward(batch);
+
+                callback(
+                    prediction,
+                    batch.targets(),
+                    batch.valid_sample_count());
+
+                synchronize_default_stream(device);
             }
             catch (...)
             {
-                synchronize(device);
+                synchronize_default_stream(device);
                 throw;
             }
-            synchronize(device);
         }
     }
 
