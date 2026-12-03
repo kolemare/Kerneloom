@@ -16,13 +16,9 @@ namespace kl
             std::size_t input_size,
             std::size_t kernel_size,
             std::size_t padding,
-            std::size_t stride,
-            std::size_t dilation)
+            std::size_t stride)
         {
-            const std::size_t effective_kernel =
-                dilation * (kernel_size - 1) + 1;
-
-            return (input_size + 2 * padding - effective_kernel) / stride + 1;
+            return (input_size + 2 * padding - kernel_size) / stride + 1;
         }
 
     }
@@ -41,13 +37,6 @@ namespace kl
         {
             throw std::runtime_error(
                 "backward_conv2d stride must be greater than zero");
-        }
-
-        if (options.dilation_h == 0 ||
-            options.dilation_w == 0)
-        {
-            throw std::runtime_error(
-                "backward_conv2d dilation must be greater than zero");
         }
 
         if (input.device().type() != weights.device().type() ||
@@ -196,16 +185,14 @@ namespace kl
                 input_h,
                 kernel_h,
                 options.padding_h,
-                options.stride_h,
-                options.dilation_h);
+                options.stride_h);
 
         const std::size_t expected_output_w =
             conv2d_output_size(
                 input_w,
                 kernel_w,
                 options.padding_w,
-                options.stride_w,
-                options.dilation_w);
+                options.stride_w);
 
         if (grad_output.shape()[0] != batch_size ||
             grad_output.shape()[1] != output_channels ||

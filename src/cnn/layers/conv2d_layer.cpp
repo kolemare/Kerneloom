@@ -106,11 +106,6 @@ namespace kl
             return false;
         }
 
-        if (options_.dilation_h == 0 || options_.dilation_w == 0)
-        {
-            return false;
-        }
-
         if (dtype_ != DType::Float32)
         {
             return false;
@@ -168,15 +163,13 @@ namespace kl
             input_shape[2],
             kernel_height_,
             options_.padding_h,
-            options_.stride_h,
-            options_.dilation_h);
+            options_.stride_h);
 
         const std::size_t output_width = output_size(
             input_shape[3],
             kernel_width_,
             options_.padding_w,
-            options_.stride_w,
-            options_.dilation_w);
+            options_.stride_w);
 
         return Shape{
             input_shape[0],
@@ -394,13 +387,9 @@ namespace kl
         std::size_t input_size,
         std::size_t kernel_size,
         std::size_t padding,
-        std::size_t stride,
-        std::size_t dilation) const
+        std::size_t stride) const
     {
-        const std::size_t effective_kernel =
-            dilation * (kernel_size - 1) + 1;
-
-        return (input_size + 2 * padding - effective_kernel) / stride + 1;
+        return (input_size + 2 * padding - kernel_size) / stride + 1;
     }
 
 }

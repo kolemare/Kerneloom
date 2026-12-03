@@ -37,8 +37,6 @@ namespace kl
             std::size_t stride_w,
             std::size_t padding_h,
             std::size_t padding_w,
-            std::size_t dilation_h,
-            std::size_t dilation_w,
             bool use_bias)
         {
             const std::size_t ow = blockIdx.x * blockDim.x + threadIdx.x;
@@ -66,7 +64,7 @@ namespace kl
                 {
                     const long ih =
                         static_cast<long>(oh * stride_h) +
-                        static_cast<long>(r * dilation_h) -
+                        static_cast<long>(r) -
                         static_cast<long>(padding_h);
 
                     if (ih < 0 || ih >= static_cast<long>(H))
@@ -78,7 +76,7 @@ namespace kl
                     {
                         const long iw =
                             static_cast<long>(ow * stride_w) +
-                            static_cast<long>(s * dilation_w) -
+                            static_cast<long>(s) -
                             static_cast<long>(padding_w);
 
                         if (iw < 0 || iw >= static_cast<long>(W))
@@ -173,8 +171,6 @@ namespace kl
             options.stride_w,
             options.padding_h,
             options.padding_w,
-            options.dilation_h,
-            options.dilation_w,
             use_bias);
 
         check_cuda(cudaGetLastError(), "CUDA conv2d general kernel launch failed");

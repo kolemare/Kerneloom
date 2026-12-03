@@ -37,8 +37,6 @@ namespace kl
             std::size_t stride_w,
             std::size_t padding_h,
             std::size_t padding_w,
-            std::size_t dilation_h,
-            std::size_t dilation_w,
             std::size_t count)
         {
             const std::size_t index =
@@ -63,7 +61,7 @@ namespace kl
                     const long numerator_h =
                         static_cast<long>(ih) +
                         static_cast<long>(padding_h) -
-                        static_cast<long>(kh * dilation_h);
+                        static_cast<long>(kh);
 
                     if (numerator_h < 0)
                     {
@@ -88,7 +86,7 @@ namespace kl
                         const long numerator_w =
                             static_cast<long>(iw) +
                             static_cast<long>(padding_w) -
-                            static_cast<long>(kw * dilation_w);
+                            static_cast<long>(kw);
 
                         if (numerator_w < 0)
                         {
@@ -185,8 +183,6 @@ namespace kl
             options.stride_w,
             options.padding_h,
             options.padding_w,
-            options.dilation_h,
-            options.dilation_w,
             count);
 
         check_hip(

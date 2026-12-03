@@ -62,7 +62,7 @@ namespace kl
                                 {
                                     const long ih =
                                         static_cast<long>(oh * options.stride_h) +
-                                        static_cast<long>(r * options.dilation_h) -
+                                        static_cast<long>(r) -
                                         static_cast<long>(options.padding_h);
 
                                     if (ih < 0 || ih >= static_cast<long>(H))
@@ -80,7 +80,7 @@ namespace kl
                                     {
                                         const long iw =
                                             static_cast<long>(ow * options.stride_w) +
-                                            static_cast<long>(s * options.dilation_w) -
+                                            static_cast<long>(s) -
                                             static_cast<long>(options.padding_w);
 
                                         if (iw < 0 || iw >= static_cast<long>(W))

@@ -14,9 +14,6 @@ namespace kl
         std::size_t padding_h = 0;
         std::size_t padding_w = 0;
 
-        std::size_t dilation_h = 1;
-        std::size_t dilation_w = 1;
-
         bool use_bias = false;
     };
 

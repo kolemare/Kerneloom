@@ -31,8 +31,6 @@ namespace kl
             std::size_t stride_w;
             std::size_t padding_h;
             std::size_t padding_w;
-            std::size_t dilation_h;
-            std::size_t dilation_w;
 
             void operator()(std::size_t begin, std::size_t end) const
             {
@@ -52,7 +50,7 @@ namespace kl
                             const std::ptrdiff_t numerator_h =
                                 static_cast<std::ptrdiff_t>(ih) +
                                 static_cast<std::ptrdiff_t>(padding_h) -
-                                static_cast<std::ptrdiff_t>(kh * dilation_h);
+                                static_cast<std::ptrdiff_t>(kh);
 
                             if (numerator_h < 0)
                             {
@@ -77,7 +75,7 @@ namespace kl
                                 const std::ptrdiff_t numerator_w =
                                     static_cast<std::ptrdiff_t>(iw) +
                                     static_cast<std::ptrdiff_t>(padding_w) -
-                                    static_cast<std::ptrdiff_t>(kw * dilation_w);
+                                    static_cast<std::ptrdiff_t>(kw);
 
                                 if (numerator_w < 0)
                                 {
@@ -141,8 +139,6 @@ namespace kl
             std::size_t stride_w;
             std::size_t padding_h;
             std::size_t padding_w;
-            std::size_t dilation_h;
-            std::size_t dilation_w;
 
             void operator()(std::size_t begin, std::size_t end) const
             {
@@ -161,7 +157,7 @@ namespace kl
                         {
                             const std::ptrdiff_t ih =
                                 static_cast<std::ptrdiff_t>(oh * stride_h) +
-                                static_cast<std::ptrdiff_t>(kh * dilation_h) -
+                                static_cast<std::ptrdiff_t>(kh) -
                                 static_cast<std::ptrdiff_t>(padding_h);
 
                             if (ih < 0 || ih >= static_cast<std::ptrdiff_t>(input_h))
@@ -173,7 +169,7 @@ namespace kl
                             {
                                 const std::ptrdiff_t iw =
                                     static_cast<std::ptrdiff_t>(ow * stride_w) +
-                                    static_cast<std::ptrdiff_t>(kw * dilation_w) -
+                                    static_cast<std::ptrdiff_t>(kw) -
                                     static_cast<std::ptrdiff_t>(padding_w);
 
                                 if (iw < 0 || iw >= static_cast<std::ptrdiff_t>(input_w))
@@ -293,9 +289,7 @@ namespace kl
             options.stride_h,
             options.stride_w,
             options.padding_h,
-            options.padding_w,
-            options.dilation_h,
-            options.dilation_w};
+            options.padding_w};
 
         cpu_parallel_for(
             0,
@@ -318,9 +312,7 @@ namespace kl
             options.stride_h,
             options.stride_w,
             options.padding_h,
-            options.padding_w,
-            options.dilation_h,
-            options.dilation_w};
+            options.padding_w};
 
         cpu_parallel_for(
             0,

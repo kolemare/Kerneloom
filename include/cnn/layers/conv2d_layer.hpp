@@ -72,8 +72,7 @@ namespace kl
             std::size_t input_size,
             std::size_t kernel_size,
             std::size_t padding,
-            std::size_t stride,
-            std::size_t dilation) const;
+            std::size_t stride) const;
 
     private:
         std::size_t input_channels_;

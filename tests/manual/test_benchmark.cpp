@@ -112,8 +112,6 @@ int main()
     conv_options.stride_w = 1;
     conv_options.padding_h = 1;
     conv_options.padding_w = 1;
-    conv_options.dilation_h = 1;
-    conv_options.dilation_w = 1;
     conv_options.use_bias = true;
 
     cnn.addConvolutionLayer(32, 3, 3, conv_options);

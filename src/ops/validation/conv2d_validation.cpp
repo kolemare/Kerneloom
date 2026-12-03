@@ -22,13 +22,6 @@ namespace kl
                 "conv2d stride must be greater than zero");
         }
 
-        if (options.dilation_h == 0 ||
-            options.dilation_w == 0)
-        {
-            throw std::runtime_error(
-                "conv2d dilation must be greater than zero");
-        }
-
         if (input.device().type() != kernels.device().type() ||
             input.device().type() != result.device().type())
         {
@@ -140,34 +133,20 @@ namespace kl
                 "conv2d bias size must match output channels");
         }
 
-        const std::size_t effective_r =
-            options.dilation_h *
-                (R - 1) +
-            1;
+        const std::size_t padded_h = H + 2 * options.padding_h;
+        const std::size_t padded_w = W + 2 * options.padding_w;
 
-        const std::size_t effective_s =
-            options.dilation_w *
-                (S - 1) +
-            1;
-
-        if (effective_r >
-                H + 2 * options.padding_h ||
-            effective_s >
-                W + 2 * options.padding_w)
+        if (R > padded_h || S > padded_w)
         {
             throw std::runtime_error(
-                "conv2d effective kernel cannot be larger than padded input");
+                "conv2d kernel cannot be larger than padded input");
         }
 
         const std::size_t OH =
-            (H + 2 * options.padding_h - effective_r) /
-                options.stride_h +
-            1;
+            (padded_h - R) / options.stride_h + 1;
 
         const std::size_t OW =
-            (W + 2 * options.padding_w - effective_s) /
-                options.stride_w +
-            1;
+            (padded_w - S) / options.stride_w + 1;
 
         if (result.shape()[0] != N ||
             result.shape()[1] != K ||
