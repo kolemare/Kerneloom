@@ -8,6 +8,7 @@
 
 #include <core/tensor.hpp>
 
+#include <cstddef>
 #include <functional>
 
 namespace kl
@@ -28,6 +29,15 @@ namespace kl
                 void(
                     const Tensor &prediction,
                     const Tensor &targets)>
+                &callback);
+
+        void run_with_valid_sample_count(
+            DataLoader &loader,
+            const std::function<
+                void(
+                    const Tensor &prediction,
+                    const Tensor &targets,
+                    std::size_t valid_sample_count)>
                 &callback);
 
     private:

@@ -4,6 +4,7 @@
 #include <core/shape.hpp>
 #include <core/storage.hpp>
 
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 
@@ -139,7 +140,7 @@ namespace kl
             weak_pool =
                 shared_from_this();
 
-        return std::shared_ptr<BatchStorage>(
+        auto batch = std::shared_ptr<BatchStorage>(
             storage.release(),
             [weak_pool, batch_size](
                 BatchStorage *value)
@@ -160,6 +161,22 @@ namespace kl
                         std::move(storage));
                 }
             });
+
+        const std::size_t input_dims[]{batch_size, channels_, height_, width_};
+        if (!std::ranges::equal(input_dims, batch->inputs.shape().dims()))
+        {
+            batch->inputs.reshape_inplace({batch_size, channels_, height_, width_});
+        }
+        batch->inputs.set_layout(Layout::NCHW);
+
+        const std::size_t target_dims[]{batch_size};
+        if (!std::ranges::equal(target_dims, batch->targets.shape().dims()))
+        {
+            batch->targets.reshape_inplace({batch_size});
+        }
+        batch->targets.set_layout(Layout::Unknown);
+        batch->valid_sample_count = 0;
+        return batch;
     }
 
     void BatchStoragePool::close()
@@ -280,9 +297,16 @@ namespace kl
                 return;
             }
 
-            available_[batch_size]
-                .push_back(
-                    std::move(storage));
+            try
+            {
+                available_[batch_size].push_back(std::move(storage));
+            }
+            catch (...)
+            {
+                // Free the slot when recycling it would require an allocation that failed.
+                storage.reset();
+                --allocated_count_;
+            }
         }
 
         condition_.notify_one();

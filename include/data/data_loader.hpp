@@ -26,6 +26,8 @@ namespace kl
 
         static std::size_t expected_loader_count();
 
+        static void reset_default_budgets();
+
         DataLoader(
             std::vector<ImageSample> samples,
             ImageTransform transform,

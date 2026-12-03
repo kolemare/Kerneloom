@@ -20,17 +20,17 @@ namespace kl::data_loader_internal
         return expected_loader_count;
     }
 
-    std::weak_ptr<DataLoaderMemoryBudget> &
+    std::shared_ptr<DataLoaderMemoryBudget> &
     default_budget_storage(
         Device device)
     {
-        static std::weak_ptr<DataLoaderMemoryBudget>
+        static std::shared_ptr<DataLoaderMemoryBudget>
             cpu_budget;
 
-        static std::weak_ptr<DataLoaderMemoryBudget>
+        static std::shared_ptr<DataLoaderMemoryBudget>
             cuda_budget;
 
-        static std::weak_ptr<DataLoaderMemoryBudget>
+        static std::shared_ptr<DataLoaderMemoryBudget>
             rocm_budget;
 
         switch (device.type())
@@ -64,13 +64,13 @@ namespace kl::data_loader_internal
 
         if (default_budget_storage(
                 Device::cpu())
-                    .lock() != nullptr ||
+                    != nullptr ||
             default_budget_storage(
                 Device::cuda())
-                    .lock() != nullptr ||
+                    != nullptr ||
             default_budget_storage(
                 Device::rocm())
-                    .lock() != nullptr)
+                    != nullptr)
         {
             throw std::runtime_error(
                 "DataLoader expected loader count must be set before creating default DataLoaders");
@@ -96,31 +96,44 @@ namespace kl::data_loader_internal
         std::lock_guard<std::mutex> lock(
             default_budget_mutex());
 
-        std::weak_ptr<DataLoaderMemoryBudget> &slot =
+        std::shared_ptr<DataLoaderMemoryBudget> &slot =
             default_budget_storage(
                 device);
 
-        std::shared_ptr<DataLoaderMemoryBudget>
-            existing =
-                slot.lock();
-
-        if (existing !=
+        if (slot !=
             nullptr)
         {
-            return existing;
+            return slot;
         }
 
-        std::shared_ptr<DataLoaderMemoryBudget>
-            created =
-                std::make_shared<DataLoaderMemoryBudget>(
-                    device,
-                    policy,
-                    expected_loader_count_storage());
-
         slot =
-            created;
+            std::make_shared<DataLoaderMemoryBudget>(
+                device,
+                policy,
+                expected_loader_count_storage());
 
-        return created;
+        return slot;
+    }
+
+    void reset_default_budgets()
+    {
+        std::lock_guard<std::mutex> lock(
+            default_budget_mutex());
+
+        default_budget_storage(
+            Device::cpu())
+            .reset();
+
+        default_budget_storage(
+            Device::cuda())
+            .reset();
+
+        default_budget_storage(
+            Device::rocm())
+            .reset();
+
+        expected_loader_count_storage() =
+            1;
     }
 
 }

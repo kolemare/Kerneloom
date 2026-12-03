@@ -1,5 +1,7 @@
 #include "data/data_loader/data_loader_impl.hpp"
 
+#include <core/synchronize.hpp>
+
 #include <memory>
 #include <optional>
 #include <thread>
@@ -35,10 +37,12 @@ namespace kl
                 });
     }
 
-    void DataLoader::Impl::stop_workers()
+    void DataLoader::Impl::request_stop()
     {
-        stop_requested_.store(
-            true);
+        {
+            std::lock_guard lock(epoch_mutex_);
+            stop_requested_.store(true);
+        }
 
         if (host_queue_ !=
             nullptr)
@@ -65,6 +69,11 @@ namespace kl
         }
 
         epoch_cv_.notify_all();
+    }
+
+    void DataLoader::Impl::stop_workers()
+    {
+        request_stop();
 
         for (std::thread &worker :
              workers_)
@@ -123,8 +132,17 @@ namespace kl
                 previous_epoch =
                     epoch;
 
-                while (!stop_requested_.load())
+                while (!stop_requested_.load() &&
+                       epoch->generation == generation_.load() &&
+                       epoch->next_batch_to_prepare.load() < epoch->total_batches)
                 {
+                    // Every assigned index must already own a slot.
+                    auto storage = host_batch_pool_->acquire(options_.batch_size);
+                    if (epoch->generation != generation_.load())
+                    {
+                        break;
+                    }
+
                     const std::size_t batch_index =
                         epoch
                             ->next_batch_to_prepare
@@ -136,21 +154,11 @@ namespace kl
                         break;
                     }
 
-                    std::shared_ptr<BatchStorage>
-                        storage =
-                            prepare_host_batch(
-                                *epoch->order,
-                                batch_index);
+                    prepare_host_batch(*epoch->order, batch_index, *storage);
 
+                    if (epoch->generation != generation_.load())
                     {
-                        std::lock_guard<std::mutex> lock(
-                            epoch_mutex_);
-
-                        if (current_epoch_ !=
-                            epoch)
-                        {
-                            break;
-                        }
+                        break;
                     }
 
                     PreparedBatch prepared{
@@ -175,46 +183,28 @@ namespace kl
                     std::current_exception());
             }
 
-            stop_requested_.store(
-                true);
-
-            if (host_queue_ !=
-                nullptr)
-            {
-                host_queue_->close();
-            }
-
-            if (device_queue_ !=
-                nullptr)
-            {
-                device_queue_->close();
-            }
-
-            if (host_batch_pool_ !=
-                nullptr)
-            {
-                host_batch_pool_->close();
-            }
-
-            if (device_batch_pool_ !=
-                nullptr)
-            {
-                device_batch_pool_->close();
-            }
-
-            epoch_cv_.notify_all();
+            request_stop();
         }
     }
 
     void DataLoader::Impl::transfer_worker_loop()
     {
+        struct PendingUpload
+        {
+            std::shared_ptr<BatchStorage> host;
+            std::shared_ptr<BatchStorage> device;
+            std::shared_ptr<MemoryReservation> reservation;
+        };
+        std::unique_ptr<PendingUpload> upload;
+
         try
         {
+            upload = std::make_unique<PendingUpload>();
             while (!stop_requested_.load())
             {
                 std::optional<PreparedBatch>
                     prepared =
-                        host_queue_->pop();
+                        pop_next_host_batch();
 
                 if (!prepared.has_value())
                 {
@@ -227,42 +217,26 @@ namespace kl
                     continue;
                 }
 
-                const std::size_t batch_size =
-                    prepared
-                        ->storage
-                        ->inputs
-                        .shape()[0];
-
                 std::shared_ptr<BatchStorage>
                     device_storage =
                         device_batch_pool_
                             ->acquire(
-                                batch_size);
+                                options_.batch_size);
 
-                transfer_stream_
-                    ->copy_async(
-                        device_storage
-                            ->inputs,
-                        prepared
-                            ->storage
-                            ->inputs);
+                if (prepared->generation != generation_.load())
+                {
+                    continue;
+                }
 
-                transfer_stream_
-                    ->copy_async(
-                        device_storage
-                            ->targets,
-                        prepared
-                            ->storage
-                            ->targets);
+                upload->host = std::move(prepared->storage);
+                upload->device = std::move(device_storage);
+                transfer_stream_->copy_async(upload->device->inputs, upload->host->inputs);
+                transfer_stream_->copy_async(upload->device->targets, upload->host->targets);
+                transfer_stream_->synchronize();
 
-                transfer_stream_
-                    ->synchronize();
-
-                device_storage
-                    ->valid_sample_count =
-                    prepared
-                        ->storage
-                        ->valid_sample_count;
+                device_storage = std::move(upload->device);
+                device_storage->valid_sample_count = upload->host->valid_sample_count;
+                upload->host.reset();
 
                 if (prepared->generation !=
                     generation_.load())
@@ -292,34 +266,29 @@ namespace kl
                     std::current_exception());
             }
 
-            stop_requested_.store(
-                true);
+            request_stop();
 
-            if (host_queue_ !=
-                nullptr)
+            if (upload && upload->host)
             {
-                host_queue_->close();
+                try
+                {
+                    transfer_stream_->synchronize();
+                }
+                catch (...)
+                {
+                    try
+                    {
+                        synchronize(device_);
+                    }
+                    catch (...)
+                    {
+                        // Keep potentially in-flight buffers and their reservation alive
+                        // until process exit if the runtime cannot confirm completion.
+                        upload->reservation = memory_reservation_;
+                        static_cast<void>(upload.release());
+                    }
+                }
             }
-
-            if (device_queue_ !=
-                nullptr)
-            {
-                device_queue_->close();
-            }
-
-            if (host_batch_pool_ !=
-                nullptr)
-            {
-                host_batch_pool_->close();
-            }
-
-            if (device_batch_pool_ !=
-                nullptr)
-            {
-                device_batch_pool_->close();
-            }
-
-            epoch_cv_.notify_all();
         }
     }
 

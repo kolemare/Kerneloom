@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -16,79 +17,48 @@
 namespace kl
 {
 
-    Batch DataLoader::Impl::next_from_queue(
-        BlockingQueue<PreparedBatch> &queue,
-        std::map<
-            std::size_t,
-            std::shared_ptr<BatchStorage>>
-            &pending_batches)
+    std::optional<DataLoader::Impl::PreparedBatch>
+    DataLoader::Impl::pop_next_host_batch()
     {
-        const auto pending =
-            pending_batches.find(
-                next_batch_to_return_);
-
-        if (pending !=
-            pending_batches.end())
+        std::unique_lock lock(epoch_mutex_);
+        const auto pending = pending_host_batches_.find(next_host_batch_index_);
+        if (pending != pending_host_batches_.end())
         {
-            std::shared_ptr<BatchStorage>
-                storage =
-                    std::move(
-                        pending->second);
-
-            pending_batches.erase(
-                pending);
-
-            ++next_batch_to_return_;
-
-            return Batch(
-                std::move(storage));
+            PreparedBatch prepared = std::move(pending->second);
+            pending_host_batches_.erase(pending);
+            ++next_host_batch_index_;
+            return prepared;
         }
 
         while (true)
         {
-            std::optional<PreparedBatch>
-                prepared =
-                    queue.pop();
-
-            if (!prepared.has_value())
+            lock.unlock();
+            auto prepared = host_queue_->pop();
+            if (!prepared)
             {
-                rethrow_worker_exception();
-
-                throw std::runtime_error(
-                    "DataLoader queue closed before expected batch was produced");
+                return std::nullopt;
             }
 
-            if (prepared->generation !=
-                generation_.load())
+            lock.lock();
+            if (prepared->generation != generation_.load())
             {
                 continue;
             }
 
-            if (prepared->index ==
-                next_batch_to_return_)
+            if (prepared->index == next_host_batch_index_)
             {
-                std::shared_ptr<BatchStorage>
-                    storage =
-                        std::move(
-                            prepared->storage);
-
-                ++next_batch_to_return_;
-
-                return Batch(
-                    std::move(storage));
+                ++next_host_batch_index_;
+                return prepared;
             }
 
-            pending_batches.emplace(
-                prepared->index,
-                std::move(
-                    prepared->storage));
+            pending_host_batches_.emplace(prepared->index, std::move(*prepared));
         }
     }
 
-    std::shared_ptr<BatchStorage>
-    DataLoader::Impl::prepare_host_batch(
+    void DataLoader::Impl::prepare_host_batch(
         const std::vector<std::size_t> &order,
-        std::size_t batch_index) const
+        std::size_t batch_index,
+        BatchStorage &storage) const
     {
         const std::size_t begin =
             batch_index *
@@ -103,49 +73,30 @@ namespace kl
                 options_.batch_size,
                 remaining);
 
-        std::shared_ptr<BatchStorage>
-            storage =
-                host_batch_pool_
-                    ->acquire(
-                        options_
-                            .batch_size);
-
-        storage->valid_sample_count =
+        storage.valid_sample_count =
             valid_sample_count;
 
         if (valid_sample_count <
             options_.batch_size)
         {
             std::memset(
-                storage
-                    ->inputs
-                    .data(),
+                storage.inputs.data(),
                 0,
-                storage
-                    ->inputs
-                    .nbytes());
+                storage.inputs.nbytes());
 
             std::memset(
-                storage
-                    ->targets
-                    .data(),
+                storage.targets.data(),
                 0,
-                storage
-                    ->targets
-                    .nbytes());
+                storage.targets.nbytes());
         }
 
         std::byte *inputs_data =
             static_cast<std::byte *>(
-                storage
-                    ->inputs
-                    .data());
+                storage.inputs.data());
 
         std::int32_t *targets_data =
             static_cast<std::int32_t *>(
-                storage
-                    ->targets
-                    .data());
+                storage.targets.data());
 
         const std::size_t image_bytes =
             transform_
@@ -195,8 +146,6 @@ namespace kl
             targets_data[n] =
                 sample.label;
         }
-
-        return storage;
     }
 
     void DataLoader::Impl::store_worker_exception(

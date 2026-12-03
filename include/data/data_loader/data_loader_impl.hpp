@@ -38,6 +38,8 @@ namespace kl
 
         std::size_t expected_loader_count();
 
+        void reset_default_budgets();
+
         MemoryType host_memory_type(
             Device device,
             bool pin_host_memory);
@@ -73,6 +75,24 @@ namespace kl
             std::size_t generation;
             std::size_t index;
             std::shared_ptr<BatchStorage> storage;
+        };
+
+        struct MemoryReservation
+        {
+            MemoryReservation() = default;
+            MemoryReservation(const MemoryReservation &) = delete;
+            MemoryReservation &operator=(const MemoryReservation &) = delete;
+
+            ~MemoryReservation()
+            {
+                if (budget)
+                {
+                    budget->release(value);
+                }
+            }
+
+            std::shared_ptr<DataLoaderMemoryBudget> budget;
+            DataLoaderMemoryReservation value;
         };
 
         Impl(
@@ -119,6 +139,8 @@ namespace kl
     private:
         void start_workers();
 
+        void request_stop();
+
         void stop_workers();
 
         void worker_loop();
@@ -127,17 +149,12 @@ namespace kl
 
         void transfer_worker_loop();
 
-        Batch next_from_queue(
-            BlockingQueue<PreparedBatch> &queue,
-            std::map<
-                std::size_t,
-                std::shared_ptr<BatchStorage>>
-                &pending_batches);
+        std::optional<PreparedBatch> pop_next_host_batch();
 
-        std::shared_ptr<BatchStorage>
-        prepare_host_batch(
+        void prepare_host_batch(
             const std::vector<std::size_t> &order,
-            std::size_t batch_index) const;
+            std::size_t batch_index,
+            BatchStorage &storage) const;
 
         void store_worker_exception(
             std::exception_ptr exception);
@@ -154,6 +171,8 @@ namespace kl
         DataLoaderOptions options_;
 
         MemoryPlan memory_plan_;
+
+        std::shared_ptr<MemoryReservation> memory_reservation_;
 
         std::size_t epoch_ =
             0;
@@ -182,16 +201,6 @@ namespace kl
 
         std::thread transfer_worker_;
 
-        std::map<
-            std::size_t,
-            std::shared_ptr<BatchStorage>>
-            pending_host_batches_;
-
-        std::map<
-            std::size_t,
-            std::shared_ptr<BatchStorage>>
-            pending_device_batches_;
-
         std::shared_ptr<BatchStoragePool>
             host_batch_pool_;
 
@@ -208,17 +217,12 @@ namespace kl
         std::shared_ptr<EpochState>
             current_epoch_;
 
+        // The host queue is drained by either the CPU consumer or the transfer worker.
+        std::size_t next_host_batch_index_ = 0;
+        std::map<std::size_t, PreparedBatch> pending_host_batches_;
+
         std::shared_ptr<DecodedImageCache>
             decoded_cache_;
-
-        std::shared_ptr<DataLoaderMemoryBudget>
-            memory_budget_;
-
-        DataLoaderMemoryReservation
-            memory_reservation_;
-
-        bool has_memory_reservation_ =
-            false;
 
         mutable std::mutex exception_mutex_;
 

@@ -76,9 +76,7 @@ namespace kl
           device_(
               device),
           options_(
-              options),
-          memory_budget_(
-              std::move(memory_budget))
+              options)
     {
         if (samples_.empty())
         {
@@ -113,118 +111,38 @@ namespace kl
             device_.type() !=
             DeviceType::CPU;
 
-        if (memory_budget_ ==
+        if (memory_budget ==
             nullptr)
         {
-            memory_budget_ =
+            memory_budget =
                 data_loader_internal::default_data_loader_memory_budget(
                     device_,
                     options_
                         .memory);
         }
 
-        if (memory_budget_->device().type() !=
+        if (memory_budget->device().type() !=
             device_.type())
         {
             throw std::runtime_error(
                 "DataLoader memory budget device does not match DataLoader device");
         }
 
-        if (options_
-                .automatic_memory_planning)
-        {
-            memory_reservation_ =
-                memory_budget_
-                    ->reserve_auto(
-                        batch_bytes,
-                        options_
-                            .loader_workers,
-                        uses_device);
-
-            has_memory_reservation_ =
-                true;
-
-            memory_plan_ =
-                memory_reservation_
-                    .plan;
-
-            options_.decoded_cache_bytes =
-                memory_plan_
-                    .decoded_cache_bytes;
-
-            options_.host_prefetch_batches =
-                memory_plan_
-                    .host_prefetch_batches;
-
-            options_.device_prefetch_batches =
-                memory_plan_
-                    .device_prefetch_batches;
-        }
-        else
-        {
-            memory_plan_.batch_bytes =
-                batch_bytes;
-
-            memory_plan_.decoded_cache_bytes =
-                options_
-                    .decoded_cache_bytes;
-
-            memory_plan_.host_prefetch_batches =
-                options_
-                    .host_prefetch_batches;
-
-            memory_plan_.device_prefetch_batches =
-                uses_device
-                    ? options_
-                          .device_prefetch_batches
-                    : 0;
-
-            memory_reservation_ =
-                memory_budget_
-                    ->reserve_manual(
-                        batch_bytes,
-                        memory_plan_
-                            .decoded_cache_bytes,
-                        memory_plan_
-                            .host_prefetch_batches,
-                        memory_plan_
-                            .device_prefetch_batches,
-                        options_
-                            .loader_workers,
-                        uses_device);
-
-            has_memory_reservation_ =
-                true;
-
-            memory_plan_ =
-                memory_reservation_
-                    .plan;
-
-            options_.decoded_cache_bytes =
-                memory_plan_
-                    .decoded_cache_bytes;
-
-            options_.host_prefetch_batches =
-                memory_plan_
-                    .host_prefetch_batches;
-
-            options_.device_prefetch_batches =
-                memory_plan_
-                    .device_prefetch_batches;
-        }
-
-        if (options_.host_prefetch_batches == 0)
-        {
-            throw std::runtime_error(
-                "DataLoader host prefetch batch count must be greater than zero");
-        }
-
-        if (uses_device &&
-            options_.device_prefetch_batches == 0)
-        {
-            throw std::runtime_error(
-                "DataLoader device prefetch batch count must be greater than zero");
-        }
+        memory_reservation_ = std::make_shared<MemoryReservation>();
+        memory_reservation_->value = options_.automatic_memory_planning
+            ? memory_budget->reserve_auto(batch_bytes, options_.loader_workers, uses_device)
+            : memory_budget->reserve_manual(
+                  batch_bytes,
+                  options_.decoded_cache_bytes,
+                  options_.host_prefetch_batches,
+                  options_.device_prefetch_batches,
+                  options_.loader_workers,
+                  uses_device);
+        memory_reservation_->budget = std::move(memory_budget);
+        memory_plan_ = memory_reservation_->value.plan;
+        options_.decoded_cache_bytes = memory_plan_.decoded_cache_bytes;
+        options_.host_prefetch_batches = memory_plan_.host_prefetch_batches;
+        options_.device_prefetch_batches = memory_plan_.device_prefetch_batches;
 
         decoded_cache_ =
             std::make_shared<DecodedImageCache>(
@@ -286,27 +204,25 @@ namespace kl
                     device_);
         }
 
-        start_workers();
-
-        if (uses_device)
+        try
         {
-            start_transfer_worker();
+            start_workers();
+            if (uses_device)
+            {
+                start_transfer_worker();
+            }
+            reset_epoch();
         }
-
-        reset_epoch();
+        catch (...)
+        {
+            stop_workers();
+            throw;
+        }
     }
 
     DataLoader::Impl::~Impl()
     {
         stop_workers();
-
-        if (has_memory_reservation_ &&
-            memory_budget_ != nullptr)
-        {
-            memory_budget_
-                ->release(
-                    memory_reservation_);
-        }
     }
 
     void DataLoader::Impl::reset_epoch()
@@ -334,52 +250,28 @@ namespace kl
                 generator);
         }
 
+        const std::size_t generation = generation_.load() + 1;
+        auto next_epoch = std::make_shared<EpochState>(
+            generation,
+            std::make_shared<const std::vector<std::size_t>>(std::move(order)),
+            batch_count());
+
+        {
+            std::lock_guard lock(epoch_mutex_);
+            generation_.store(generation);
+            next_host_batch_index_ = 0;
+            pending_host_batches_.clear();
+            host_queue_->clear();
+            if (device_queue_)
+            {
+                device_queue_->clear();
+            }
+            total_batches_ = next_epoch->total_batches;
+            next_batch_to_return_ = 0;
+            current_epoch_ = std::move(next_epoch);
+        }
+
         ++epoch_;
-
-        const std::size_t generation =
-            generation_
-                .fetch_add(1) +
-            1;
-
-        total_batches_ =
-            batch_count();
-
-        next_batch_to_return_ =
-            0;
-
-        pending_host_batches_
-            .clear();
-
-        pending_device_batches_
-            .clear();
-
-        host_queue_->clear();
-
-        if (device_queue_ !=
-            nullptr)
-        {
-            device_queue_->clear();
-        }
-
-        std::shared_ptr<
-            const std::vector<std::size_t>>
-            shared_order =
-                std::make_shared<
-                    const std::vector<std::size_t>>(
-                    std::move(order));
-
-        {
-            std::lock_guard<std::mutex> lock(
-                epoch_mutex_);
-
-            current_epoch_ =
-                std::make_shared<EpochState>(
-                    generation,
-                    std::move(
-                        shared_order),
-                    total_batches_);
-        }
-
         epoch_cv_.notify_all();
     }
 
@@ -399,17 +291,21 @@ namespace kl
                 "DataLoader::next called without remaining batch");
         }
 
-        if (device_.type() ==
-            DeviceType::CPU)
+        for (;;)
         {
-            return next_from_queue(
-                *host_queue_,
-                pending_host_batches_);
+            auto prepared = device_queue_ ? device_queue_->pop() : pop_next_host_batch();
+            if (!prepared)
+            {
+                rethrow_worker_exception();
+                throw std::runtime_error(
+                    "DataLoader queue closed before expected batch was produced");
+            }
+            if (prepared->generation == generation_.load())
+            {
+                ++next_batch_to_return_;
+                return Batch(std::move(prepared->storage));
+            }
         }
-
-        return next_from_queue(
-            *device_queue_,
-            pending_device_batches_);
     }
 
     std::size_t DataLoader::Impl::sample_count() const

@@ -63,6 +63,11 @@ namespace kl
         return data_loader_internal::expected_loader_count();
     }
 
+    void DataLoader::reset_default_budgets()
+    {
+        data_loader_internal::reset_default_budgets();
+    }
+
     void DataLoader::reset_epoch()
     {
         impl_->reset_epoch();

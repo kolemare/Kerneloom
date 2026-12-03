@@ -1,5 +1,7 @@
 #include <cnn/inference/inference.hpp>
 
+#include <core/synchronize.hpp>
+
 namespace kl
 {
 
@@ -29,18 +31,40 @@ namespace kl
                 const Tensor &targets)>
             &callback)
     {
+        run_with_valid_sample_count(
+            loader,
+            [&callback](const Tensor &prediction, const Tensor &targets, std::size_t)
+            {
+                callback(prediction, targets);
+            });
+    }
+
+    void Inference::run_with_valid_sample_count(
+        DataLoader &loader,
+        const std::function<
+            void(
+                const Tensor &prediction,
+                const Tensor &targets,
+                std::size_t valid_sample_count)>
+            &callback)
+    {
         while (loader.has_next())
         {
             Batch batch =
                 loader.next();
 
-            Tensor &prediction =
-                forward(
-                    batch);
-
-            callback(
-                prediction,
-                batch.targets());
+            const Device device = batch.inputs().device();
+            try
+            {
+                const Tensor &prediction = forward(batch);
+                callback(prediction, batch.targets(), batch.valid_sample_count());
+            }
+            catch (...)
+            {
+                synchronize(device);
+                throw;
+            }
+            synchronize(device);
         }
     }
 
