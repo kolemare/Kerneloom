@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <memory>
 #include <mutex>
-#include <unordered_map>
 #include <vector>
 
 namespace kl
@@ -24,6 +23,7 @@ namespace kl
     public:
         BatchStoragePool(
             std::size_t capacity,
+            std::size_t batch_size,
             std::size_t channels,
             std::size_t height,
             std::size_t width,
@@ -32,29 +32,22 @@ namespace kl
             MemoryType memory_type =
                 MemoryType::Default);
 
-        std::shared_ptr<BatchStorage> acquire(
-            std::size_t batch_size);
+        std::shared_ptr<BatchStorage> acquire();
 
         void close();
 
-        std::size_t capacity() const;
         std::size_t allocated_count() const;
         std::size_t available_count() const;
 
     private:
-        std::unique_ptr<BatchStorage>
-        create_storage(
-            std::size_t batch_size) const;
+        std::unique_ptr<BatchStorage> create_storage() const;
 
-        void release(
-            std::size_t batch_size,
-            std::unique_ptr<BatchStorage>
-                storage) noexcept;
-
-        bool has_available_storage() const;
+        void release(std::unique_ptr<BatchStorage> storage) noexcept;
 
     private:
         std::size_t capacity_;
+
+        std::size_t batch_size_;
 
         std::size_t channels_;
         std::size_t height_;
@@ -69,11 +62,7 @@ namespace kl
 
         bool closed_ = false;
 
-        std::unordered_map<
-            std::size_t,
-            std::vector<
-                std::unique_ptr<BatchStorage>>>
-            available_;
+        std::vector<std::unique_ptr<BatchStorage>> available_;
 
         mutable std::mutex mutex_;
 

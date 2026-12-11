@@ -105,12 +105,6 @@ namespace kl
     }
 
     std::size_t
-    DecodedImageCache::capacity_bytes() const
-    {
-        return capacity_bytes_;
-    }
-
-    std::size_t
     DecodedImageCache::used_bytes() const
     {
         std::lock_guard<std::mutex> lock(

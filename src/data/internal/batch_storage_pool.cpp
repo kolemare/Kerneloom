@@ -13,6 +13,7 @@ namespace kl
 
     BatchStoragePool::BatchStoragePool(
         std::size_t capacity,
+        std::size_t batch_size,
         std::size_t channels,
         std::size_t height,
         std::size_t width,
@@ -21,6 +22,8 @@ namespace kl
         MemoryType memory_type)
         : capacity_(
               capacity),
+          batch_size_(
+              batch_size),
           channels_(
               channels),
           height_(
@@ -40,6 +43,11 @@ namespace kl
                 "BatchStoragePool capacity must be greater than zero");
         }
 
+        if (batch_size_ == 0)
+        {
+            throw std::runtime_error("BatchStoragePool batch size must be greater than zero");
+        }
+
         if (channels_ == 0 ||
             height_ == 0 ||
             width_ == 0)
@@ -49,43 +57,18 @@ namespace kl
         }
     }
 
-    std::shared_ptr<BatchStorage>
-    BatchStoragePool::acquire(
-        std::size_t batch_size)
+    std::shared_ptr<BatchStorage> BatchStoragePool::acquire()
     {
-        if (batch_size == 0)
-        {
-            throw std::runtime_error(
-                "BatchStoragePool batch size must be greater than zero");
-        }
-
-        std::unique_ptr<BatchStorage>
-            storage;
+        std::unique_ptr<BatchStorage> storage;
 
         {
-            std::unique_lock<std::mutex> lock(
-                mutex_);
+            std::unique_lock lock(mutex_);
 
             condition_.wait(
                 lock,
-                [this, batch_size]()
+                [this]
                 {
-                    const auto iterator =
-                        available_.find(
-                            batch_size);
-
-                    const bool matching_available =
-                        iterator !=
-                            available_.end() &&
-                        !iterator
-                             ->second
-                             .empty();
-
-                    return closed_ ||
-                           matching_available ||
-                           allocated_count_ <
-                               capacity_ ||
-                           has_available_storage();
+                    return closed_ || !available_.empty() || allocated_count_ < capacity_;
                 });
 
             if (closed_)
@@ -94,85 +77,42 @@ namespace kl
                     "BatchStoragePool is closed");
             }
 
-            std::vector<
-                std::unique_ptr<BatchStorage>>
-                &matching =
-                    available_[batch_size];
-
-            if (!matching.empty())
+            if (!available_.empty())
             {
-                storage =
-                    std::move(
-                        matching.back());
-
-                matching.pop_back();
+                storage = std::move(available_.back());
+                available_.pop_back();
             }
             else
             {
-                if (allocated_count_ >=
-                    capacity_)
-                {
-                    for (auto &entry :
-                         available_)
-                    {
-                        if (entry.second.empty())
-                        {
-                            continue;
-                        }
-
-                        entry.second.pop_back();
-
-                        --allocated_count_;
-
-                        break;
-                    }
-                }
-
-                storage =
-                    create_storage(
-                        batch_size);
-
+                storage = create_storage();
                 ++allocated_count_;
             }
         }
 
-        std::weak_ptr<BatchStoragePool>
-            weak_pool =
-                shared_from_this();
+        std::weak_ptr<BatchStoragePool> weak_pool = shared_from_this();
 
         auto batch = std::shared_ptr<BatchStorage>(
             storage.release(),
-            [weak_pool, batch_size](
-                BatchStorage *value)
+            [weak_pool](BatchStorage *value)
             {
-                std::unique_ptr<BatchStorage>
-                    storage(
-                        value);
-
-                const std::shared_ptr<
-                    BatchStoragePool>
-                    pool =
-                        weak_pool.lock();
-
-                if (pool != nullptr)
+                std::unique_ptr<BatchStorage> storage(value);
+                if (auto pool = weak_pool.lock())
                 {
-                    pool->release(
-                        batch_size,
-                        std::move(storage));
+                    pool->release(std::move(storage));
                 }
             });
 
-        const std::size_t input_dims[]{batch_size, channels_, height_, width_};
+        const std::size_t input_dims[]{batch_size_, channels_, height_, width_};
         if (!std::ranges::equal(input_dims, batch->inputs.shape().dims()))
         {
-            batch->inputs.reshape_inplace({batch_size, channels_, height_, width_});
+            batch->inputs.reshape_inplace({batch_size_, channels_, height_, width_});
         }
         batch->inputs.set_layout(Layout::NCHW);
 
-        const std::size_t target_dims[]{batch_size};
+        const std::size_t target_dims[]{batch_size_};
         if (!std::ranges::equal(target_dims, batch->targets.shape().dims()))
         {
-            batch->targets.reshape_inplace({batch_size});
+            batch->targets.reshape_inplace({batch_size_});
         }
         batch->targets.set_layout(Layout::Unknown);
         batch->valid_sample_count = 0;
@@ -191,30 +131,11 @@ namespace kl
             }
 
             closed_ = true;
-
-            std::size_t available_count =
-                0;
-
-            for (const auto &entry :
-                 available_)
-            {
-                available_count +=
-                    entry.second.size();
-            }
-
+            allocated_count_ -= available_.size();
             available_.clear();
-
-            allocated_count_ -=
-                available_count;
         }
 
         condition_.notify_all();
-    }
-
-    std::size_t
-    BatchStoragePool::capacity() const
-    {
-        return capacity_;
     }
 
     std::size_t
@@ -232,28 +153,16 @@ namespace kl
         std::lock_guard<std::mutex> lock(
             mutex_);
 
-        std::size_t count =
-            0;
-
-        for (const auto &entry :
-             available_)
-        {
-            count +=
-                entry.second.size();
-        }
-
-        return count;
+        return available_.size();
     }
 
-    std::unique_ptr<BatchStorage>
-    BatchStoragePool::create_storage(
-        std::size_t batch_size) const
+    std::unique_ptr<BatchStorage> BatchStoragePool::create_storage() const
     {
         return std::make_unique<BatchStorage>(
             BatchStorage{
                 Tensor(
                     Shape{
-                        batch_size,
+                        batch_size_,
                         channels_,
                         height_,
                         width_},
@@ -265,7 +174,7 @@ namespace kl
 
                 Tensor(
                     Shape{
-                        batch_size},
+                        batch_size_},
                     DType::Int32,
                     device_,
                     Layout::Unknown,
@@ -273,10 +182,7 @@ namespace kl
                     memory_type_)});
     }
 
-    void BatchStoragePool::release(
-        std::size_t batch_size,
-        std::unique_ptr<BatchStorage>
-            storage) noexcept
+    void BatchStoragePool::release(std::unique_ptr<BatchStorage> storage) noexcept
     {
         if (storage == nullptr)
         {
@@ -299,7 +205,7 @@ namespace kl
 
             try
             {
-                available_[batch_size].push_back(std::move(storage));
+                available_.push_back(std::move(storage));
             }
             catch (...)
             {
@@ -310,21 +216,6 @@ namespace kl
         }
 
         condition_.notify_one();
-    }
-
-    bool
-    BatchStoragePool::has_available_storage() const
-    {
-        for (const auto &entry :
-             available_)
-        {
-            if (!entry.second.empty())
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
 }

@@ -137,7 +137,7 @@ namespace kl
                        epoch->next_batch_to_prepare.load() < epoch->total_batches)
                 {
                     // Every assigned index must already own a slot.
-                    auto storage = host_batch_pool_->acquire(options_.batch_size);
+                    auto storage = host_batch_pool_->acquire();
                     if (epoch->generation != generation_.load())
                     {
                         break;
@@ -154,7 +154,7 @@ namespace kl
                         break;
                     }
 
-                    prepare_host_batch(*epoch->order, batch_index, *storage);
+                    prepare_host_batch(epoch->order, batch_index, *storage);
 
                     if (epoch->generation != generation_.load())
                     {
@@ -217,11 +217,7 @@ namespace kl
                     continue;
                 }
 
-                std::shared_ptr<BatchStorage>
-                    device_storage =
-                        device_batch_pool_
-                            ->acquire(
-                                options_.batch_size);
+                auto device_storage = device_batch_pool_->acquire();
 
                 if (prepared->generation != generation_.load())
                 {
@@ -282,8 +278,6 @@ namespace kl
                     }
                     catch (...)
                     {
-                        // Keep potentially in-flight buffers and their reservation alive
-                        // until process exit if the runtime cannot confirm completion.
                         upload->reservation = memory_reservation_;
                         static_cast<void>(upload.release());
                     }

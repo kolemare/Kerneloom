@@ -40,10 +40,6 @@ namespace kl
 
         void reset_default_budgets();
 
-        MemoryType host_memory_type(
-            Device device,
-            bool pin_host_memory);
-
     }
 
     class DataLoader::Impl
@@ -53,16 +49,12 @@ namespace kl
         {
             EpochState(
                 std::size_t generation,
-                std::shared_ptr<
-                    const std::vector<std::size_t>>
-                    order,
+                std::vector<std::size_t> order,
                 std::size_t total_batches);
 
             std::size_t generation;
 
-            std::shared_ptr<
-                const std::vector<std::size_t>>
-                order;
+            const std::vector<std::size_t> order;
 
             std::size_t total_batches;
 
@@ -170,12 +162,7 @@ namespace kl
 
         DataLoaderOptions options_;
 
-        MemoryPlan memory_plan_;
-
         std::shared_ptr<MemoryReservation> memory_reservation_;
-
-        std::size_t epoch_ =
-            0;
 
         std::atomic<std::size_t> generation_{
             0};
@@ -220,7 +207,7 @@ namespace kl
         std::size_t next_host_batch_index_ = 0;
         std::map<std::size_t, PreparedBatch> pending_host_batches_;
 
-        std::shared_ptr<DecodedImageCache>
+        std::unique_ptr<DecodedImageCache>
             decoded_cache_;
 
         mutable std::mutex exception_mutex_;

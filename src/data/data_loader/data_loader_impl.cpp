@@ -1,7 +1,5 @@
 #include "data/data_loader/data_loader_impl.hpp"
 
-#include <data/image_decoder.hpp>
-
 #include <core/dtype.hpp>
 #include <core/memory_type.hpp>
 
@@ -18,7 +16,7 @@
 namespace kl
 {
 
-    namespace data_loader_internal
+    namespace
     {
 
         MemoryType host_memory_type(
@@ -50,9 +48,7 @@ namespace kl
 
     DataLoader::Impl::EpochState::EpochState(
         std::size_t generation,
-        std::shared_ptr<
-            const std::vector<std::size_t>>
-            order,
+        std::vector<std::size_t> order,
         std::size_t total_batches)
         : generation(
               generation),
@@ -139,65 +135,34 @@ namespace kl
                   options_.loader_workers,
                   uses_device);
         memory_reservation_->budget = std::move(memory_budget);
-        memory_plan_ = memory_reservation_->value.plan;
-        options_.decoded_cache_bytes = memory_plan_.decoded_cache_bytes;
-        options_.host_prefetch_batches = memory_plan_.host_prefetch_batches;
-        options_.device_prefetch_batches = memory_plan_.device_prefetch_batches;
+        const MemoryPlan &plan = memory_reservation_->value.plan;
 
-        decoded_cache_ =
-            std::make_shared<DecodedImageCache>(
-                options_
-                    .decoded_cache_bytes);
+        decoded_cache_ = std::make_unique<DecodedImageCache>(plan.decoded_cache_bytes);
 
-        host_queue_ =
-            std::make_unique<
-                BlockingQueue<PreparedBatch>>(
-                options_
-                    .host_prefetch_batches);
+        host_queue_ = std::make_unique<BlockingQueue<PreparedBatch>>(plan.host_prefetch_batches);
 
-        host_batch_pool_ =
-            std::make_shared<BatchStoragePool>(
-                options_
-                        .host_prefetch_batches +
-                    options_
-                        .loader_workers,
-                transform_
-                    .output_channels(),
-                transform_
-                    .output_height(),
-                transform_
-                    .output_width(),
-                options_
-                    .input_dtype,
-                Device::cpu(),
-                data_loader_internal::host_memory_type(
-                    device_,
-                    options_
-                        .pin_host_memory));
+        host_batch_pool_ = std::make_shared<BatchStoragePool>(
+            plan.host_prefetch_batches + options_.loader_workers,
+            options_.batch_size,
+            transform_.output_channels(),
+            transform_.output_height(),
+            transform_.output_width(),
+            options_.input_dtype,
+            Device::cpu(),
+            host_memory_type(device_, options_.pin_host_memory));
 
         if (uses_device)
         {
-            device_queue_ =
-                std::make_unique<
-                    BlockingQueue<PreparedBatch>>(
-                    options_
-                        .device_prefetch_batches);
+            device_queue_ = std::make_unique<BlockingQueue<PreparedBatch>>(plan.device_prefetch_batches);
 
-            device_batch_pool_ =
-                std::make_shared<BatchStoragePool>(
-                    options_
-                            .device_prefetch_batches +
-                        1,
-                    transform_
-                        .output_channels(),
-                    transform_
-                        .output_height(),
-                    transform_
-                        .output_width(),
-                    options_
-                        .input_dtype,
-                    device_,
-                    MemoryType::Default);
+            device_batch_pool_ = std::make_shared<BatchStoragePool>(
+                plan.device_prefetch_batches + 1,
+                options_.batch_size,
+                transform_.output_channels(),
+                transform_.output_height(),
+                transform_.output_width(),
+                options_.input_dtype,
+                device_);
 
             transfer_stream_ =
                 std::make_unique<TransferStream>(
@@ -237,12 +202,13 @@ namespace kl
             order.end(),
             0);
 
+        const std::size_t previous_generation = generation_.load();
         if (options_.shuffle)
         {
             std::mt19937 generator(
                 options_.seed +
                 static_cast<std::uint32_t>(
-                    epoch_));
+                    previous_generation));
 
             std::shuffle(
                 order.begin(),
@@ -250,15 +216,14 @@ namespace kl
                 generator);
         }
 
-        const std::size_t generation = generation_.load() + 1;
         auto next_epoch = std::make_shared<EpochState>(
-            generation,
-            std::make_shared<const std::vector<std::size_t>>(std::move(order)),
+            previous_generation + 1,
+            std::move(order),
             batch_count());
 
         {
             std::lock_guard lock(epoch_mutex_);
-            generation_.store(generation);
+            generation_.store(next_epoch->generation);
             next_host_batch_index_ = 0;
             pending_host_batches_.clear();
             host_queue_->clear();
@@ -271,7 +236,6 @@ namespace kl
             current_epoch_ = std::move(next_epoch);
         }
 
-        ++epoch_;
         epoch_cv_.notify_all();
     }
 
@@ -406,7 +370,7 @@ namespace kl
 
     const MemoryPlan &DataLoader::Impl::memory_plan() const
     {
-        return memory_plan_;
+        return memory_reservation_->value.plan;
     }
 
 }

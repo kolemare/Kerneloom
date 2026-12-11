@@ -28,7 +28,6 @@ namespace kl
             const std::filesystem::path &path,
             std::shared_ptr<const Image> image);
 
-        std::size_t capacity_bytes() const;
         std::size_t used_bytes() const;
         std::size_t image_count() const;
 
