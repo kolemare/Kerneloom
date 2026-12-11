@@ -5,6 +5,13 @@ module(
 
 bazel_dep(name = "rules_cc", version = "0.2.17")
 bazel_dep(name = "rules_cuda", version = "0.3.0")
+bazel_dep(name = "platforms", version = "1.0.0")
+bazel_dep(name = "googletest")
+
+local_path_override(
+    module_name = "googletest",
+    path = "third_party/googletest",
+)
 
 cuda = use_extension("@rules_cuda//cuda:extensions.bzl", "toolchain")
 cuda.toolkit(
@@ -12,3 +19,9 @@ cuda.toolkit(
     toolkit_path = "",
 )
 use_repo(cuda, "cuda")
+
+local_cudnn = use_repo_rule("//bazel:gpu_sdk.bzl", "local_cudnn_repo")
+local_cudnn(name = "kerneloom_cudnn")
+
+local_rocm = use_repo_rule("//bazel:gpu_sdk.bzl", "local_rocm_repo")
+local_rocm(name = "kerneloom_rocm")

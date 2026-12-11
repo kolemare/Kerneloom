@@ -1,0 +1,89 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_cuda//cuda:defs.bzl", "cuda_library")
+load("//bazel:hip.bzl", "hip_static_library")
+load("//bazel:tests.bzl", "backend_tests")
+
+exports_files(["manual/test_training.cpp"], visibility = ["//:__pkg__"])
+
+CUDA_ONLY = select({
+    "//:cuda": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+ROCM_ONLY = select({
+    "//:rocm": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+CUDA_VENDOR_HEADERS = glob(["vendor/cuda/**/*.cuh"])
+
+ROCM_VENDOR_HEADERS = glob(["vendor/rocm/**/*.hiph"])
+
+TEST_HEADERS = glob(["common/**/*.hpp", "options/**/*.hpp"])
+
+cuda_library(
+    name = "cuda_vendor_objects",
+    srcs = glob(["vendor/cuda/**/*.cu"]),
+    hdrs = CUDA_VENDOR_HEADERS,
+    includes = ["."],
+    testonly = True,
+    deps = ["//:kerneloom_lib", "@cuda//:curand"],
+    target_compatible_with = CUDA_ONLY,
+)
+
+cc_library(
+    name = "cuda_test_support",
+    hdrs = CUDA_VENDOR_HEADERS + TEST_HEADERS,
+    includes = ["."],
+    testonly = True,
+    deps = [
+        ":cuda_vendor_objects",
+        "//:kerneloom_lib",
+        "@cuda//:cublas",
+        "@cuda//:curand",
+        "@kerneloom_cudnn//:cudnn",
+    ],
+    target_compatible_with = CUDA_ONLY,
+)
+
+hip_static_library(
+    name = "rocm_vendor_objects",
+    srcs = glob(["vendor/rocm/**/*.hip"]),
+    hdrs = ROCM_VENDOR_HEADERS + ["//:rocm_headers"],
+    includes = ["include", "tests"],
+    testonly = True,
+    target_compatible_with = ROCM_ONLY,
+)
+
+cc_library(
+    name = "rocm_test_support",
+    hdrs = ROCM_VENDOR_HEADERS + TEST_HEADERS,
+    includes = ["."],
+    testonly = True,
+    deps = [
+        ":rocm_vendor_objects",
+        "//:kerneloom_lib",
+        "@kerneloom_rocm//:test_libraries",
+    ],
+    target_compatible_with = ROCM_ONLY,
+)
+
+CUDA_SUITES = backend_tests("cuda", ":cuda_test_support", CUDA_ONLY)
+
+ROCM_SUITES = backend_tests("rocm", ":rocm_test_support", ROCM_ONLY)
+
+cc_test(
+    name = "kerneloom_tests",
+    linkstatic = True,
+    tags = ["manual"],
+    deps = ["@googletest//:gtest_main"] + select({
+        "//:cuda": CUDA_SUITES,
+        "//:rocm": ROCM_SUITES,
+        "//conditions:default": [],
+    }),
+    target_compatible_with = select({
+        "//:cuda": [],
+        "//:rocm": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)

@@ -6,9 +6,16 @@ def _sanitize_label(path):
 def hip_static_library(
         name,
         srcs,
-        hdrs = [],
-        visibility = None):
+        hdrs,
+        includes,
+        target_compatible_with,
+        testonly = False):
     object_labels = []
+    include_flags = " ".join(["-I" + path for path in includes])
+    compile_flags = select({
+        "//bazel:debug": "-O0 -g",
+        "//conditions:default": "-O3 -DNDEBUG",
+    })
 
     for src in srcs:
         object_name = name + "_" + _sanitize_label(src) + "_object"
@@ -18,7 +25,14 @@ def hip_static_library(
             name = object_name,
             srcs = [src] + hdrs,
             outs = [object_file],
-            cmd = "hipcc -std=c++20 -fPIC -I. -Iinclude -I/opt/rocm/include -c $(location %s) -o $@" % src,
+            cmd = ("""
+                arch_flags=()
+                for arch in $${HIP_ARCHS//,/ }; do
+                    arch_flags+=("--offload-arch=$$arch")
+                done
+                "$${HIPCC:-hipcc}" -std=c++20 -fPIC -DKL_ENABLE_ROCM "$${arch_flags[@]}" %s -c $(location %s) -o $@
+            """ % (include_flags, src)).strip() + " " + compile_flags,
+            tags = ["manual"],
         )
 
         object_labels.append(":" + object_name)
@@ -30,11 +44,13 @@ def hip_static_library(
         srcs = object_labels,
         outs = ["lib%s.a" % name],
         cmd = "ar rcs $@ $(SRCS)",
+        tags = ["manual"],
     )
 
     cc_import(
         name = name,
         hdrs = hdrs,
         static_library = ":" + archive_name,
-        visibility = visibility,
+        target_compatible_with = target_compatible_with,
+        testonly = testonly,
     )
