@@ -23,6 +23,7 @@ def backend_tests(backend, support, target_compatible_with):
             name = suite,
             deps = [":" + object_target, "@googletest//:gtest_main"],
             linkstatic = True,
+            tags = ["exclusive"],
             target_compatible_with = target_compatible_with,
         )
         suites.append(":" + suite)

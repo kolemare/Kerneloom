@@ -27,9 +27,11 @@ def hip_static_library(
             outs = [object_file],
             cmd = ("""
                 arch_flags=()
-                for arch in $${HIP_ARCHS//,/ }; do
-                    arch_flags+=("--offload-arch=$$arch")
-                done
+                if [ -n "$${HIP_ARCHS:-}" ]; then
+                    for arch in $${HIP_ARCHS//,/ }; do
+                        arch_flags+=("--offload-arch=$$arch")
+                    done
+                fi
                 "$${HIPCC:-hipcc}" -std=c++20 -fPIC -DKL_ENABLE_ROCM "$${arch_flags[@]}" %s -c $(location %s) -o $@
             """ % (include_flags, src)).strip() + " " + compile_flags,
             tags = ["manual"],

@@ -75,7 +75,7 @@ ROCM_SUITES = backend_tests("rocm", ":rocm_test_support", ROCM_ONLY)
 cc_test(
     name = "kerneloom_tests",
     linkstatic = True,
-    tags = ["manual"],
+    tags = ["exclusive", "manual"],
     deps = ["@googletest//:gtest_main"] + select({
         "//:cuda": CUDA_SUITES,
         "//:rocm": ROCM_SUITES,
