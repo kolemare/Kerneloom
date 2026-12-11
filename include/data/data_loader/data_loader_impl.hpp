@@ -217,7 +217,6 @@ namespace kl
         std::shared_ptr<EpochState>
             current_epoch_;
 
-        // The host queue is drained by either the CPU consumer or the transfer worker.
         std::size_t next_host_batch_index_ = 0;
         std::map<std::size_t, PreparedBatch> pending_host_batches_;
 
