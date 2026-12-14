@@ -4,6 +4,7 @@
 #include <cnn/layers/layer.hpp>
 #include <cnn/layers/cache/layer_cache_key.hpp>
 
+#include <core/layout.hpp>
 #include <core/shape.hpp>
 #include <core/tensor.hpp>
 #include <core/tensor_pool.hpp>
@@ -42,6 +43,7 @@ namespace kl
         Shape cached_output_shape_;
 
         Shape last_input_shape_;
+        Layout last_input_layout_ = Layout::Unknown;
         bool has_last_input_shape_ = false;
     };
 

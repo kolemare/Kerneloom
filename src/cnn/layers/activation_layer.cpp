@@ -1,7 +1,10 @@
 #include <cnn/layers/activation_layer.hpp>
 
+#include <core/copy.hpp>
+
 #include <ops/activation.hpp>
 #include <ops/backward_activation.hpp>
+#include <ops/validation/activation_validation.hpp>
 
 #include <stdexcept>
 
@@ -52,33 +55,27 @@ namespace kl
         Tensor &input,
         TensorPool &pool)
     {
-        (void)pool;
+        saved_output_ = nullptr;
+        validate_activation_tensor(input, activation_type_);
 
-        const bool cache_hit =
-            cache_key_.matches(
-                input);
-
-        if (cache_hit)
+        Tensor *snapshot = nullptr;
+        if (mode() == LayerMode::Training)
         {
-            activation_unchecked(
-                input,
-                activation_type_);
-        }
-        else
-        {
-            activation(
-                input,
-                activation_type_);
-
-            cache_key_.capture(
-                input);
+            snapshot = &pool.request(
+                input.shape(),
+                input.dtype(),
+                input.device(),
+                input.layout(),
+                input.storage());
         }
 
-        last_forward_used_fast_path_ =
-            cache_hit;
+        activation_unchecked(input, activation_type_);
 
-        last_input_ =
-            &input;
+        if (snapshot != nullptr)
+        {
+            copy(*snapshot, input);
+            saved_output_ = snapshot;
+        }
 
         return input;
     }
@@ -89,26 +86,12 @@ namespace kl
     {
         (void)pool;
 
-        if (last_input_ == nullptr)
+        if (saved_output_ == nullptr || mode() != LayerMode::Training)
         {
-            throw std::runtime_error("ActivationLayer::backward called before forward");
+            throw std::runtime_error("ActivationLayer::backward requires a training forward pass");
         }
 
-        if (last_forward_used_fast_path_)
-        {
-            backward_activation_unchecked(
-                *last_input_,
-                grad_output,
-                activation_type_);
-        }
-        else
-        {
-            backward_activation(
-                *last_input_,
-                grad_output,
-                activation_type_);
-        }
-
+        backward_activation(*saved_output_, grad_output, activation_type_);
         return grad_output;
     }
 

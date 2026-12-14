@@ -48,6 +48,9 @@ namespace kl
         last_input_shape_ =
             cache_key_.shape();
 
+        last_input_layout_ =
+            cache_key_.layout();
+
         has_last_input_shape_ =
             true;
 
@@ -73,6 +76,9 @@ namespace kl
 
         grad_output.reshape_inplace(
             last_input_shape_);
+
+        grad_output.set_layout(
+            last_input_layout_);
 
         return grad_output;
     }

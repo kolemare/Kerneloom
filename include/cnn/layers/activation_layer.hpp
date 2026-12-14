@@ -1,7 +1,6 @@
 #ifndef KL_ACTIVATION_LAYER_HPP
 #define KL_ACTIVATION_LAYER_HPP
 
-#include <cnn/layers/cache/layer_cache_key.hpp>
 #include <cnn/layers/layer.hpp>
 
 #include <core/shape.hpp>
@@ -9,7 +8,6 @@
 #include <core/tensor_pool.hpp>
 
 #include <ops/activation.hpp>
-#include <ops/backward_activation.hpp>
 
 namespace kl
 {
@@ -32,6 +30,7 @@ namespace kl
             Tensor &input,
             TensorPool &pool) override;
 
+        // Backward uses the snapshot from the most recent training forward pass.
         Tensor &backward(
             Tensor &grad_output,
             TensorPool &pool) override;
@@ -41,11 +40,7 @@ namespace kl
     private:
         ActivationType activation_type_;
 
-        LayerCacheKey cache_key_;
-
-        bool last_forward_used_fast_path_ = false;
-
-        const Tensor *last_input_ = nullptr;
+        const Tensor *saved_output_ = nullptr;
     };
 
 }
