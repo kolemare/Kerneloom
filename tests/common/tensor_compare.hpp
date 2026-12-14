@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 
 namespace kl::test
@@ -29,6 +30,7 @@ namespace kl::test
             double max_rel_error = 0.0;
 
             std::size_t mismatches = 0;
+            std::size_t nonfinite_mismatches = 0;
             std::size_t elements = 0;
         };
 
@@ -136,6 +138,20 @@ namespace kl::test
                 const double actual_value =
                     static_cast<double>(
                         actual_data[i]);
+
+                if (!std::isfinite(expected_value) || !std::isfinite(actual_value))
+                {
+                    // Equal infinities match. NaNs and unequal infinities
+                    // are mismatches independent of the numerical tolerances.
+                    if (expected_value != actual_value)
+                    {
+                        ++result.mismatches;
+                        ++result.nonfinite_mismatches;
+                        result.max_abs_error = std::numeric_limits<double>::infinity();
+                        result.max_rel_error = std::numeric_limits<double>::infinity();
+                    }
+                    continue;
+                }
 
                 const double abs_error =
                     std::fabs(
@@ -317,6 +333,11 @@ namespace kl::test
                 << std::scientific
                 << result.max_rel_error
                 << '\n';
+
+            if (result.nonfinite_mismatches != 0)
+            {
+                std::cout << "  Nonfinite mismatches: " << result.nonfinite_mismatches << '\n';
+            }
         }
 
     } // namespace tensor_compare_detail
@@ -406,6 +427,7 @@ namespace kl::test
                           result.elements);
 
         const bool passed =
+            result.nonfinite_mismatches == 0 &&
             mismatch_ratio <=
             max_mismatch_ratio;
 
