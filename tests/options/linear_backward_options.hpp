@@ -13,6 +13,12 @@ namespace kl::test::options::linear_backward
         std::size_t batch_size;
         std::size_t input_features;
         std::size_t output_features;
+        std::size_t cpu_batch_size = batch_size;
+
+        constexpr Shape forCpuBenchmark() const
+        {
+            return {name, cpu_batch_size, input_features, output_features};
+        }
     };
 
     struct BiasShape
@@ -185,18 +191,21 @@ namespace kl::test::options::linear_backward
                 4096,
                 4096,
                 4096,
+                512,
             },
             Shape{
                 "Large Non-Square",
                 8192,
                 17408,
                 8704,
+                192,
             },
             Shape{
                 "Demanding Odd Shape",
                 8193,
                 17407,
                 8705,
+                193,
             },
     };
 

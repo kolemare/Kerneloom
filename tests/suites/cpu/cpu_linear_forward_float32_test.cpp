@@ -65,7 +65,7 @@ TEST(LinearForwardCpuFloat32, BenchmarkAgainstOneDnn_NoBias)
 {
     for (const auto &shape : options::no_bias_benchmark_shapes)
     {
-        runCase(shape, false, true);
+        runCase(shape.forCpuBenchmark(), false, true);
     }
 }
 
@@ -73,6 +73,6 @@ TEST(LinearForwardCpuFloat32, BenchmarkAgainstOneDnn_WithBias)
 {
     for (const auto &shape : options::bias_benchmark_shapes)
     {
-        runCase(shape, true, true);
+        runCase(shape.forCpuBenchmark(), true, true);
     }
 }

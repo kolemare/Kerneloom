@@ -13,6 +13,12 @@ namespace kl::test::options::linear_forward
         std::size_t batch_size;
         std::size_t input_features;
         std::size_t output_features;
+        std::size_t cpu_batch_size = batch_size;
+
+        constexpr Shape forCpuBenchmark() const
+        {
+            return {name, cpu_batch_size, input_features, output_features};
+        }
     };
 
     inline constexpr std::array<Shape, 10> correctness_shapes =
@@ -140,12 +146,14 @@ namespace kl::test::options::linear_forward
                 5632,
                 22528,
                 11264,
+                768,
             },
             Shape{
                 "Demanding Odd Shape",
                 5633,
                 22527,
                 11265,
+                769,
             },
     };
 
@@ -174,12 +182,14 @@ namespace kl::test::options::linear_forward
                 28672,
                 512,
                 32768,
+                8192,
             },
             Shape{
                 "Bias Add Odd",
                 28673,
                 513,
                 32769,
+                8193,
             },
     };
 

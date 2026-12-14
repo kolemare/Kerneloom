@@ -94,7 +94,7 @@ TEST(LinearBackwardCpuFloat32, GradInputBenchmarkAgainstOneDnn)
 {
     for (const auto &shape : options::benchmark_shapes)
     {
-        runGradInput(shape, true);
+        runGradInput(shape.forCpuBenchmark(), true);
     }
 }
 
@@ -102,7 +102,7 @@ TEST(LinearBackwardCpuFloat32, GradWeightsBenchmarkAgainstOneDnn)
 {
     for (const auto &shape : options::benchmark_shapes)
     {
-        runGradWeights(shape, true);
+        runGradWeights(shape.forCpuBenchmark(), true);
     }
 }
 
