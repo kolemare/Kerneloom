@@ -1,4 +1,5 @@
 #include <cnn/layers/maxpool2d_layer.hpp>
+#include <cnn/layers/spatial_output_size.hpp>
 
 #include <core/layout.hpp>
 #include <core/storage.hpp>
@@ -50,13 +51,18 @@ namespace kl
     Shape MaxPool2dLayer::output_shape(
         const Shape &input_shape) const
     {
-        const std::size_t output_height = output_size(
+        if (input_shape.rank() != 4)
+        {
+            throw std::runtime_error("MaxPool2dLayer expects input shape N x C x H x W");
+        }
+
+        const std::size_t output_height = detail::spatial_output_size(
             input_shape[2],
             options_.kernel_h,
             options_.padding_h,
             options_.stride_h);
 
-        const std::size_t output_width = output_size(
+        const std::size_t output_width = detail::spatial_output_size(
             input_shape[3],
             options_.kernel_w,
             options_.padding_w,
@@ -73,13 +79,13 @@ namespace kl
         Tensor &input,
         TensorPool &pool)
     {
-        const bool cache_hit =
-            cache_key_.matches(
-                input) &&
-            cached_mode_ == mode();
-
-        prepare_cache(
-            input);
+        has_last_input_shape_ = false;
+        const bool cache_hit = cache_key_.matches(input);
+        if (!cache_hit)
+        {
+            cache_key_.reset();
+            cached_output_shape_ = output_shape(input.shape());
+        }
 
         Tensor &result = pool.request(
             cached_output_shape_,
@@ -88,58 +94,27 @@ namespace kl
             Layout::NCHW,
             Storage::RowMajor);
 
-        if (mode() == LayerMode::Training)
+        const bool training = mode() == LayerMode::Training;
+        if (training)
         {
-            prepare_indices(
-                cached_output_shape_,
-                input.device());
-
-            if (cache_hit)
-            {
-                maxpool2d_with_indices_unchecked(
-                    input,
-                    result,
-                    *indices_,
-                    options_);
-            }
-            else
-            {
-                maxpool2d_with_indices(
-                    input,
-                    result,
-                    *indices_,
-                    options_);
-            }
+            prepare_indices(cached_output_shape_, input.device());
+            maxpool2d_with_indices(input, result, *indices_, options_);
         }
         else
         {
-            if (cache_hit)
-            {
-                maxpool2d_unchecked(
-                    input,
-                    result,
-                    options_);
-            }
-            else
-            {
-                maxpool2d(
-                    input,
-                    result,
-                    options_);
-            }
+            maxpool2d(input, result, options_);
         }
 
-        cached_mode_ =
-            mode();
+        if (!cache_hit)
+        {
+            cache_key_.capture(input);
+        }
 
-        last_forward_used_fast_path_ =
-            cache_hit;
-
-        last_input_shape_ =
-            cache_key_.shape();
-
-        has_last_input_shape_ =
-            true;
+        if (training)
+        {
+            last_input_shape_ = cache_key_.shape();
+            has_last_input_shape_ = true;
+        }
 
         return result;
     }
@@ -148,42 +123,29 @@ namespace kl
         Tensor &grad_output,
         TensorPool &pool)
     {
-        if (!has_last_input_shape_)
-        {
-            throw std::runtime_error("MaxPool2dLayer::backward called before forward");
-        }
-
         if (mode() != LayerMode::Training)
         {
             throw std::runtime_error("MaxPool2dLayer::backward called while layer is not in training mode");
         }
 
-        if (indices_ == nullptr)
+        if (!has_last_input_shape_ || indices_ == nullptr)
         {
-            throw std::runtime_error("MaxPool2dLayer::backward called without saved indices");
+            throw std::runtime_error("MaxPool2dLayer::backward requires a training forward pass");
+        }
+
+        if (grad_output.shape() != cached_output_shape_)
+        {
+            throw std::runtime_error("MaxPool2dLayer::backward gradient shape must match the forward output");
         }
 
         Tensor &grad_input = pool.request(
             last_input_shape_,
-            grad_output.dtype(),
-            grad_output.device(),
+            cache_key_.dtype(),
+            Device(cache_key_.device_type()),
             Layout::NCHW,
             Storage::RowMajor);
 
-        if (last_forward_used_fast_path_)
-        {
-            backward_maxpool2d_unchecked(
-                *indices_,
-                grad_output,
-                grad_input);
-        }
-        else
-        {
-            backward_maxpool2d(
-                *indices_,
-                grad_output,
-                grad_input);
-        }
+        backward_maxpool2d(*indices_, grad_output, grad_input);
 
         return grad_input;
     }
@@ -208,27 +170,13 @@ namespace kl
         return options_;
     }
 
-    void MaxPool2dLayer::prepare_cache(
-        const Tensor &input)
-    {
-        if (cache_key_.matches(input))
-        {
-            return;
-        }
-
-        cached_output_shape_ =
-            output_shape(
-                input.shape());
-
-        cache_key_.capture(
-            input);
-    }
-
     void MaxPool2dLayer::prepare_indices(
         const Shape &shape,
         Device device)
     {
-        if (indices_ != nullptr && indices_->shape() == shape)
+        if (indices_ != nullptr &&
+            indices_->shape() == shape &&
+            indices_->device().type() == device.type())
         {
             return;
         }
@@ -239,15 +187,6 @@ namespace kl
             device,
             Layout::NCHW,
             Storage::RowMajor);
-    }
-
-    std::size_t MaxPool2dLayer::output_size(
-        std::size_t input_size,
-        std::size_t kernel_size,
-        std::size_t padding,
-        std::size_t stride) const
-    {
-        return (input_size + 2 * padding - kernel_size) / stride + 1;
     }
 
 }

@@ -65,16 +65,6 @@ namespace kl
         const Conv2dOptions &options() const;
 
     private:
-        void prepare_cache(
-            const Tensor &input);
-
-        std::size_t output_size(
-            std::size_t input_size,
-            std::size_t kernel_size,
-            std::size_t padding,
-            std::size_t stride) const;
-
-    private:
         std::size_t input_channels_;
         std::size_t output_channels_;
         std::size_t kernel_height_;
@@ -93,8 +83,6 @@ namespace kl
 
         LayerCacheKey cache_key_;
         Shape cached_output_shape_;
-
-        bool last_forward_used_fast_path_ = false;
 
         Tensor *last_input_ = nullptr;
     };

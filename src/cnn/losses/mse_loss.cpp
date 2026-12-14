@@ -27,7 +27,7 @@ namespace kl
             prediction,
             target,
             pool,
-            prediction.shape()[0]);
+            prediction.rank() == 0 ? 0 : prediction.shape()[0]);
     }
 
     Tensor &MSELoss::forward(
@@ -36,6 +36,9 @@ namespace kl
         TensorPool &pool,
         std::size_t valid_sample_count)
     {
+        last_prediction_ = nullptr;
+        last_target_ = nullptr;
+
         Tensor &result =
             pool.request(
                 Shape{1},
@@ -44,7 +47,7 @@ namespace kl
                 Layout::Unknown,
                 Storage::RowMajor);
 
-        mse_loss_unchecked(
+        mse_loss(
             prediction,
             target,
             result,
@@ -88,7 +91,7 @@ namespace kl
                 last_prediction_
                     ->storage());
 
-        backward_mse_loss_unchecked(
+        backward_mse_loss(
             *last_prediction_,
             *last_target_,
             grad_prediction,

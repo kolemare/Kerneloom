@@ -1,4 +1,5 @@
 #include <cnn/layers/conv2d_layer.hpp>
+#include <cnn/layers/spatial_output_size.hpp>
 
 #include <core/layout.hpp>
 #include <core/storage.hpp>
@@ -159,13 +160,18 @@ namespace kl
     Shape Conv2dLayer::output_shape(
         const Shape &input_shape) const
     {
-        const std::size_t output_height = output_size(
+        if (input_shape.rank() != 4)
+        {
+            throw std::runtime_error("Conv2dLayer expects input shape N x C x H x W");
+        }
+
+        const std::size_t output_height = detail::spatial_output_size(
             input_shape[2],
             kernel_height_,
             options_.padding_h,
             options_.stride_h);
 
-        const std::size_t output_width = output_size(
+        const std::size_t output_width = detail::spatial_output_size(
             input_shape[3],
             kernel_width_,
             options_.padding_w,
@@ -182,12 +188,13 @@ namespace kl
         Tensor &input,
         TensorPool &pool)
     {
-        const bool cache_hit =
-            cache_key_.matches(
-                input);
-
-        prepare_cache(
-            input);
+        last_input_ = nullptr;
+        const bool cache_hit = cache_key_.matches(input);
+        if (!cache_hit)
+        {
+            cache_key_.reset();
+            cached_output_shape_ = output_shape(input.shape());
+        }
 
         Tensor &result = pool.request(
             cached_output_shape_,
@@ -196,39 +203,13 @@ namespace kl
             Layout::NCHW,
             Storage::RowMajor);
 
-        const Tensor *bias = nullptr;
-
-        if (bias_ != nullptr)
+        conv2d(input, weights_, bias_.get(), result, options_);
+        if (!cache_hit)
         {
-            bias =
-                bias_.get();
+            cache_key_.capture(input);
         }
 
-        if (cache_hit)
-        {
-            conv2d_unchecked(
-                input,
-                weights_,
-                bias,
-                result,
-                options_);
-        }
-        else
-        {
-            conv2d(
-                input,
-                weights_,
-                bias,
-                result,
-                options_);
-        }
-
-        last_forward_used_fast_path_ =
-            cache_hit;
-
-        last_input_ =
-            &input;
-
+        last_input_ = &input;
         return result;
     }
 
@@ -258,41 +239,19 @@ namespace kl
 
         Tensor &grad_input = pool.request(
             last_input_->shape(),
-            grad_output.dtype(),
-            grad_output.device(),
+            last_input_->dtype(),
+            last_input_->device(),
             Layout::NCHW,
             Storage::RowMajor);
 
-        Tensor *grad_bias = nullptr;
-
-        if (grad_bias_ != nullptr)
-        {
-            grad_bias =
-                grad_bias_.get();
-        }
-
-        if (last_forward_used_fast_path_)
-        {
-            backward_conv2d_unchecked(
-                *last_input_,
-                weights_,
-                grad_output,
-                grad_input,
-                *grad_weights_,
-                grad_bias,
-                options_);
-        }
-        else
-        {
-            backward_conv2d(
-                *last_input_,
-                weights_,
-                grad_output,
-                grad_input,
-                *grad_weights_,
-                grad_bias,
-                options_);
-        }
+        backward_conv2d(
+            *last_input_,
+            weights_,
+            grad_output,
+            grad_input,
+            *grad_weights_,
+            grad_bias_.get(),
+            options_);
 
         return grad_input;
     }
@@ -365,31 +324,6 @@ namespace kl
     const Conv2dOptions &Conv2dLayer::options() const
     {
         return options_;
-    }
-
-    void Conv2dLayer::prepare_cache(
-        const Tensor &input)
-    {
-        if (cache_key_.matches(input))
-        {
-            return;
-        }
-
-        cached_output_shape_ =
-            output_shape(
-                input.shape());
-
-        cache_key_.capture(
-            input);
-    }
-
-    std::size_t Conv2dLayer::output_size(
-        std::size_t input_size,
-        std::size_t kernel_size,
-        std::size_t padding,
-        std::size_t stride) const
-    {
-        return (input_size + 2 * padding - kernel_size) / stride + 1;
     }
 
 }

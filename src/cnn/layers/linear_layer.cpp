@@ -139,6 +139,11 @@ namespace kl
     Shape LinearLayer::output_shape(
         const Shape &input_shape) const
     {
+        if (input_shape.rank() != 2)
+        {
+            throw std::runtime_error("LinearLayer expects input shape N x IN");
+        }
+
         return Shape{
             input_shape[0],
             output_features_};
@@ -148,12 +153,13 @@ namespace kl
         Tensor &input,
         TensorPool &pool)
     {
-        const bool cache_hit =
-            cache_key_.matches(
-                input);
-
-        prepare_cache(
-            input);
+        last_input_ = nullptr;
+        const bool cache_hit = cache_key_.matches(input);
+        if (!cache_hit)
+        {
+            cache_key_.reset();
+            cached_output_shape_ = output_shape(input.shape());
+        }
 
         Tensor &result = pool.request(
             cached_output_shape_,
@@ -162,37 +168,13 @@ namespace kl
             Layout::Unknown,
             Storage::RowMajor);
 
-        const Tensor *bias = nullptr;
-
-        if (bias_ != nullptr)
+        linear(input, weights_, bias_.get(), result);
+        if (!cache_hit)
         {
-            bias =
-                bias_.get();
+            cache_key_.capture(input);
         }
 
-        if (cache_hit)
-        {
-            linear_unchecked(
-                input,
-                weights_,
-                bias,
-                result);
-        }
-        else
-        {
-            linear(
-                input,
-                weights_,
-                bias,
-                result);
-        }
-
-        last_forward_used_fast_path_ =
-            cache_hit;
-
-        last_input_ =
-            &input;
-
+        last_input_ = &input;
         return result;
     }
 
@@ -205,41 +187,25 @@ namespace kl
             throw std::runtime_error("LinearLayer::backward called before forward");
         }
 
+        if (grad_weights_ == nullptr || (bias_ != nullptr && grad_bias_ == nullptr))
+        {
+            throw std::runtime_error("LinearLayer::backward called before prepareTraining");
+        }
+
         Tensor &grad_input = pool.request(
             last_input_->shape(),
-            grad_output.dtype(),
-            grad_output.device(),
+            last_input_->dtype(),
+            last_input_->device(),
             grad_output.layout(),
-            grad_output.storage());
+            last_input_->storage());
 
-        Tensor *grad_bias = nullptr;
-
-        if (grad_bias_ != nullptr)
-        {
-            grad_bias =
-                grad_bias_.get();
-        }
-
-        if (last_forward_used_fast_path_)
-        {
-            backward_linear_unchecked(
-                *last_input_,
-                weights_,
-                grad_output,
-                grad_input,
-                *grad_weights_,
-                grad_bias);
-        }
-        else
-        {
-            backward_linear(
-                *last_input_,
-                weights_,
-                grad_output,
-                grad_input,
-                *grad_weights_,
-                grad_bias);
-        }
+        backward_linear(
+            *last_input_,
+            weights_,
+            grad_output,
+            grad_input,
+            *grad_weights_,
+            grad_bias_.get());
 
         return grad_input;
     }
@@ -327,22 +293,6 @@ namespace kl
                 bias_.get(),
                 grad_bias_.get()});
         }
-    }
-
-    void LinearLayer::prepare_cache(
-        const Tensor &input)
-    {
-        if (cache_key_.matches(input))
-        {
-            return;
-        }
-
-        cached_output_shape_ =
-            output_shape(
-                input.shape());
-
-        cache_key_.capture(
-            input);
     }
 
 }

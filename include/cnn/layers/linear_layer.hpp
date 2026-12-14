@@ -68,10 +68,6 @@ namespace kl
             std::vector<Parameter> &parameters) override;
 
     private:
-        void prepare_cache(
-            const Tensor &input);
-
-    private:
         std::size_t input_features_;
         std::size_t output_features_;
 
@@ -88,8 +84,6 @@ namespace kl
 
         LayerCacheKey cache_key_;
         Shape cached_output_shape_;
-
-        bool last_forward_used_fast_path_ = false;
 
         Tensor *last_input_ = nullptr;
     };

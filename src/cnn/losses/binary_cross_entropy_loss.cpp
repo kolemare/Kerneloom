@@ -29,7 +29,7 @@ namespace kl
             prediction,
             target,
             pool,
-            prediction.shape()[0]);
+            prediction.rank() == 0 ? 0 : prediction.shape()[0]);
     }
 
     Tensor &
@@ -39,6 +39,9 @@ namespace kl
         TensorPool &pool,
         std::size_t valid_sample_count)
     {
+        last_prediction_ = nullptr;
+        last_target_ = nullptr;
+
         Tensor &result =
             pool.request(
                 Shape{1},
@@ -47,7 +50,7 @@ namespace kl
                 Layout::Unknown,
                 Storage::RowMajor);
 
-        binary_cross_entropy_unchecked(
+        binary_cross_entropy(
             prediction,
             target,
             result,
@@ -92,7 +95,7 @@ namespace kl
                 last_prediction_
                     ->storage());
 
-        backward_binary_cross_entropy_unchecked(
+        backward_binary_cross_entropy(
             *last_prediction_,
             *last_target_,
             grad_prediction,

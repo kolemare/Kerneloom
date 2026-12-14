@@ -39,22 +39,10 @@ namespace kl
         const Pooling2dOptions &options() const;
 
     private:
-        void prepare_cache(
-            const Tensor &input);
-
-        std::size_t output_size(
-            std::size_t input_size,
-            std::size_t kernel_size,
-            std::size_t padding,
-            std::size_t stride) const;
-
-    private:
         Pooling2dOptions options_;
 
         LayerCacheKey cache_key_;
         Shape cached_output_shape_;
-
-        bool last_forward_used_fast_path_ = false;
 
         Shape last_input_shape_;
         bool has_last_input_shape_ = false;
