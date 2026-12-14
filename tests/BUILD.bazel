@@ -15,15 +15,27 @@ ROCM_ONLY = select({
     "//conditions:default": ["@platforms//:incompatible"],
 })
 
-CUDA_VENDOR_HEADERS = glob(["vendor/cuda/**/*.cuh"])
+CUDA_VENDOR_HEADERS = glob(["suites/cuda/vendor/**/*.cuh"])
 
-ROCM_VENDOR_HEADERS = glob(["vendor/rocm/**/*.hiph"])
+ROCM_VENDOR_HEADERS = glob(["suites/rocm/vendor/**/*.hiph"])
 
 TEST_HEADERS = glob(["common/**/*.hpp", "options/**/*.hpp"])
 
+cc_library(
+    name = "cpu_test_support",
+    hdrs = TEST_HEADERS,
+    includes = ["."],
+    testonly = True,
+    deps = ["//:kerneloom_lib"] + select({
+        "//:cuda": [":cuda_test_support"],
+        "//:rocm": [":rocm_test_support"],
+        "//conditions:default": [],
+    }),
+)
+
 cuda_library(
     name = "cuda_vendor_objects",
-    srcs = glob(["vendor/cuda/**/*.cu"]),
+    srcs = glob(["suites/cuda/vendor/**/*.cu"]),
     hdrs = CUDA_VENDOR_HEADERS,
     includes = ["."],
     testonly = True,
@@ -48,7 +60,7 @@ cc_library(
 
 hip_static_library(
     name = "rocm_vendor_objects",
-    srcs = glob(["vendor/rocm/**/*.hip"]),
+    srcs = glob(["suites/rocm/vendor/**/*.hip"]),
     hdrs = ROCM_VENDOR_HEADERS + ["//:rocm_headers"],
     includes = ["include", "tests"],
     testonly = True,
@@ -68,22 +80,19 @@ cc_library(
     target_compatible_with = ROCM_ONLY,
 )
 
-CUDA_SUITES = backend_tests("cuda", ":cuda_test_support", CUDA_ONLY)
+CPU_SUITES = backend_tests("cpu", ":cpu_test_support")
 
-ROCM_SUITES = backend_tests("rocm", ":rocm_test_support", ROCM_ONLY)
+CUDA_SUITES = backend_tests("cuda", ":cuda_test_support", CUDA_ONLY, exclusive = True)
+
+ROCM_SUITES = backend_tests("rocm", ":rocm_test_support", ROCM_ONLY, exclusive = True)
 
 cc_test(
     name = "kerneloom_tests",
     linkstatic = True,
     tags = ["exclusive", "manual"],
-    deps = ["@googletest//:gtest_main"] + select({
+    deps = ["@googletest//:gtest_main"] + CPU_SUITES + select({
         "//:cuda": CUDA_SUITES,
         "//:rocm": ROCM_SUITES,
         "//conditions:default": [],
-    }),
-    target_compatible_with = select({
-        "//:cuda": [],
-        "//:rocm": [],
-        "//conditions:default": ["@platforms//:incompatible"],
     }),
 )

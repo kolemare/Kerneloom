@@ -2,10 +2,10 @@
 
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
-def backend_tests(backend, support, target_compatible_with):
+def backend_tests(backend, support, target_compatible_with = [], exclusive = False):
     suites = []
     objects = []
-    for src in native.glob(["suites/" + backend + "_*.cpp"]):
+    for src in native.glob(["suites/" + backend + "/*_test.cpp"]):
         suite = src.split("/")[-1][:-4]
         object_target = suite + "_objects"
         cc_library(
@@ -23,7 +23,7 @@ def backend_tests(backend, support, target_compatible_with):
             name = suite,
             deps = [":" + object_target, "@googletest//:gtest_main"],
             linkstatic = True,
-            tags = ["exclusive"],
+            tags = ["exclusive"] if exclusive else [],
             target_compatible_with = target_compatible_with,
         )
         suites.append(":" + suite)

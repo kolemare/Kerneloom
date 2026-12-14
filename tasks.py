@@ -64,13 +64,31 @@ def clean(ctx):
 
 
 @task
-def build(ctx, cuda=False, rocm=False, cuda_tests=False, rocm_tests=False, debug=False, jobs=32):
-    remove(BUILD_DIR)
+def build(
+    ctx,
+    cuda=False,
+    rocm=False,
+    cpu_tests=False,
+    cuda_tests=False,
+    rocm_tests=False,
+    debug=False,
+    jobs=32,
+):
+    test_backends = (cpu_tests, cuda_tests, rocm_tests)
+    if sum(test_backends) > 1:
+        raise Exit("Choose one of --cpu-tests, --cuda-tests, or --rocm-tests.", code=1)
 
-    if cuda_tests or rocm_tests:
-        cmake_build(ctx, BUILD_DIR, cuda_tests, rocm_tests, debug, True, jobs)
-    else:
-        cmake_build(ctx, BUILD_DIR, cuda, rocm, debug, False, jobs)
+    tests = any(test_backends)
+    remove(BUILD_DIR)
+    cmake_build(
+        ctx,
+        BUILD_DIR,
+        cuda=cuda_tests if tests else cuda,
+        rocm=rocm_tests if tests else rocm,
+        debug=debug,
+        tests=tests,
+        jobs=jobs,
+    )
 
 
 @task
@@ -83,7 +101,7 @@ def test(ctx, filter=None, repeat=0):
     if not TEST_BINARY.is_file():
         raise Exit(
             "Combined test executable is missing. "
-            "Run invoke build --cuda-tests or invoke build --rocm-tests.",
+            "Run invoke build with --cpu-tests, --cuda-tests, or --rocm-tests.",
             code=1,
         )
 

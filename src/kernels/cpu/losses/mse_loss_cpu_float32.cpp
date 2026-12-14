@@ -1,47 +1,14 @@
-#include <kernels/cpu/losses/backward_mse_loss_cpu_float32.hpp>
+#include <kernels/cpu/losses/mse_loss_cpu_float32.hpp>
 
-#include <backend/cpu/cpu_parallel.hpp>
-
-#include <algorithm>
 #include <cstddef>
 
 namespace kl
 {
 
-    namespace
-    {
-
-        struct BackwardMSELossCpuFloat32Task
-        {
-            const float *prediction;
-            const float *target;
-
-            float *grad_prediction;
-
-            float scale;
-
-            void operator()(
-                std::size_t begin,
-                std::size_t end) const
-            {
-                for (std::size_t i = begin;
-                     i < end;
-                     ++i)
-                {
-                    grad_prediction[i] =
-                        scale *
-                        (prediction[i] -
-                         target[i]);
-                }
-            }
-        };
-
-    }
-
-    void backward_mse_loss_cpu_float32(
+    void mse_loss_cpu_float32(
         const Tensor &prediction,
         const Tensor &target,
-        Tensor &grad_prediction,
+        Tensor &result,
         Reduction reduction,
         std::size_t valid_sample_count)
     {
@@ -61,38 +28,23 @@ namespace kl
             static_cast<const float *>(
                 target.data());
 
-        float *grad_prediction_data =
-            static_cast<float *>(
-                grad_prediction.data());
+        float *result_data =
+            static_cast<float *>(result.data());
 
-        float scale =
-            2.0f;
+        float sum = 0.0f;
 
-        if (reduction ==
-            Reduction::Mean)
+        for (std::size_t i = 0; i < valid_element_count; ++i)
         {
-            scale /=
-                static_cast<float>(
-                    valid_element_count);
+            const float difference = prediction_data[i] - target_data[i];
+            sum += difference * difference;
         }
 
-        BackwardMSELossCpuFloat32Task task{
-            prediction_data,
-            target_data,
-            grad_prediction_data,
-            scale};
+        if (reduction == Reduction::Mean)
+        {
+            sum /= static_cast<float>(valid_element_count);
+        }
 
-        cpu_parallel_for(
-            0,
-            valid_element_count,
-            task);
-
-        std::fill(
-            grad_prediction_data +
-                valid_element_count,
-            grad_prediction_data +
-                grad_prediction.numel(),
-            0.0f);
+        result_data[0] = sum;
     }
 
 }

@@ -2,6 +2,7 @@
 
 #include <backend/cpu/cpu_parallel.hpp>
 
+#include <algorithm>
 #include <cstddef>
 
 namespace kl
@@ -37,8 +38,12 @@ namespace kl
         const Tensor &prediction,
         const Tensor &target,
         Tensor &grad_prediction,
-        Reduction reduction)
+        Reduction reduction,
+        std::size_t valid_sample_count)
     {
+        const std::size_t elements_per_sample = prediction.numel() / prediction.shape()[0];
+        const std::size_t valid_element_count = valid_sample_count * elements_per_sample;
+
         const float *prediction_data =
             static_cast<const float *>(prediction.data());
 
@@ -52,8 +57,7 @@ namespace kl
 
         if (reduction == Reduction::Mean)
         {
-            scale /=
-                static_cast<float>(prediction.numel());
+            scale /= static_cast<float>(valid_element_count);
         }
 
         BackwardMSELossCpuFloat32Task task{
@@ -64,8 +68,13 @@ namespace kl
 
         cpu_parallel_for(
             0,
-            prediction.numel(),
+            valid_element_count,
             task);
+
+        std::fill(
+            grad_prediction_data + valid_element_count,
+            grad_prediction_data + grad_prediction.numel(),
+            0.0f);
     }
 
 }

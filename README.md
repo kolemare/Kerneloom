@@ -10,15 +10,21 @@ Use Bazelisk or the Bazel version in `.bazelversion`. Both build systems compile
 | `invoke build` | `bazel build //:kerneloom` |
 | `invoke build --cuda` | `bazel build --config=cuda //:kerneloom` |
 | `invoke build --rocm` | `bazel build --config=rocm //:kerneloom` |
-| `invoke build --cuda-tests` | `bazel build --config=cuda //tests:cuda_tests //tests:kerneloom_tests` |
-| `invoke build --rocm-tests` | `bazel build --config=rocm //tests:rocm_tests //tests:kerneloom_tests` |
+| `invoke build --cpu-tests` | `bazel build //tests:cpu_tests //tests:kerneloom_tests` |
+| `invoke build --cuda-tests` | `bazel build --config=cuda //tests:cpu_tests //tests:cuda_tests //tests:kerneloom_tests` |
+| `invoke build --rocm-tests` | `bazel build --config=rocm //tests:cpu_tests //tests:rocm_tests //tests:kerneloom_tests` |
 | `invoke clean` | `bazel clean` |
 
 Use `bazel run //:kerneloom` to launch the CPU app. Add `--config=cuda` or `--config=rocm` before the target to launch a GPU build. Build `//:kerneloom_lib` for the library alone. Add `--config=debug` for a debug build and `--jobs=32` to control build parallelism.
 
 ### Run tests
 
+Add each suite as a `*_test.cpp` file in `tests/suites/cpu`, `tests/suites/cuda`, or `tests/suites/rocm`. CMake and Bazel discover suites from those directories. The combined test binary includes the CPU suites and any enabled GPU suites.
+
 ```sh
+invoke build --cpu-tests
+invoke test
+bazel test //tests:cpu_tests
 bazel test --config=cuda //tests:cuda_tests
 bazel test --config=rocm //tests:rocm_tests
 bazel test --config=cuda //tests:cuda_activation_forward_float32_test

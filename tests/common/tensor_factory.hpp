@@ -4,11 +4,11 @@
 #include "common/dtype_dispatch.hpp"
 
 #ifdef KL_ENABLE_CUDA
-#include "vendor/cuda/curand_tensor_factory.cuh"
+#include "suites/cuda/vendor/curand_tensor_factory.cuh"
 #endif
 
 #ifdef KL_ENABLE_ROCM
-#include "vendor/rocm/hiprand_tensor_factory.hiph"
+#include "suites/rocm/vendor/hiprand_tensor_factory.hiph"
 #endif
 
 #include <core/device.hpp>

@@ -1,32 +1,47 @@
 set(KL_TEST_SUITE_OBJECTS)
 
+add_library(kerneloom_test_support INTERFACE)
+target_include_directories(kerneloom_test_support INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(kerneloom_test_support INTERFACE kerneloom_lib)
+
+add_library(kerneloom_cpu_test_support INTERFACE)
+target_link_libraries(kerneloom_cpu_test_support INTERFACE kerneloom_test_support)
+
 function(kl_add_backend_tests backend vendor_extension)
-    file(GLOB_RECURSE vendor_sources CONFIGURE_DEPENDS
-        "vendor/${backend}/*.${vendor_extension}"
-    )
-
+    set(suite_dir "suites/${backend}")
     set(test_support kerneloom_${backend}_test_support)
-    add_library(${test_support} STATIC ${vendor_sources})
-    target_include_directories(${test_support} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(${test_support} PUBLIC kerneloom_lib ${ARGN})
+    if(vendor_extension)
+        file(GLOB_RECURSE vendor_sources CONFIGURE_DEPENDS
+            "${suite_dir}/vendor/*.${vendor_extension}"
+        )
+        add_library(${test_support} STATIC ${vendor_sources})
+        target_link_libraries(${test_support} PUBLIC kerneloom_test_support ${ARGN})
+        # Shared tensor fixtures reference the enabled GPU's random generator.
+        target_link_libraries(kerneloom_cpu_test_support INTERFACE ${test_support})
+    endif()
 
-    file(GLOB_RECURSE suite_sources CONFIGURE_DEPENDS
-        "suites/${backend}_*.cpp"
+    file(GLOB suite_sources CONFIGURE_DEPENDS
+        "${suite_dir}/*_test.cpp"
     )
     foreach(source IN LISTS suite_sources)
         get_filename_component(suite "${source}" NAME_WE)
         set(suite_objects ${suite}_objects)
         add_library(${suite_objects} OBJECT "${source}")
-        target_link_libraries(${suite_objects} PUBLIC ${test_support} GTest::gtest_main)
+        target_link_libraries(${suite_objects} PUBLIC ${test_support} GTest::gtest)
 
         add_executable(${suite})
-        target_link_libraries(${suite} PRIVATE ${suite_objects})
+        target_link_libraries(${suite} PRIVATE ${suite_objects} GTest::gtest_main)
         add_test(NAME ${suite} COMMAND ${suite})
+        if(vendor_extension)
+            set_tests_properties(${suite} PROPERTIES RUN_SERIAL TRUE)
+        endif()
 
         list(APPEND KL_TEST_SUITE_OBJECTS ${suite_objects})
     endforeach()
     set(KL_TEST_SUITE_OBJECTS "${KL_TEST_SUITE_OBJECTS}" PARENT_SCOPE)
 endfunction()
+
+kl_add_backend_tests(cpu "")
 
 if(KL_ENABLE_CUDA)
     find_package(CUDAToolkit REQUIRED)
@@ -53,5 +68,5 @@ endif()
 
 if(KL_TEST_SUITE_OBJECTS)
     add_executable(kerneloom_tests)
-    target_link_libraries(kerneloom_tests PRIVATE ${KL_TEST_SUITE_OBJECTS})
+    target_link_libraries(kerneloom_tests PRIVATE ${KL_TEST_SUITE_OBJECTS} GTest::gtest_main)
 endif()

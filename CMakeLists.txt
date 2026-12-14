@@ -27,6 +27,9 @@ file(GLOB_RECURSE KL_SOURCES CONFIGURE_DEPENDS
 )
 
 if(KL_ENABLE_CUDA)
+    set(CMAKE_CUDA_STANDARD 20)
+    set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+    set(CMAKE_CUDA_EXTENSIONS OFF)
     enable_language(CUDA)
     add_compile_definitions(KL_ENABLE_CUDA)
 
@@ -41,6 +44,9 @@ if(KL_ENABLE_CUDA)
 endif()
 
 if(KL_ENABLE_ROCM)
+    set(CMAKE_HIP_STANDARD 20)
+    set(CMAKE_HIP_STANDARD_REQUIRED ON)
+    set(CMAKE_HIP_EXTENSIONS OFF)
     enable_language(HIP)
     add_compile_definitions(KL_ENABLE_ROCM)
 
