@@ -66,7 +66,7 @@ namespace
     }
 }
 
-TEST(LinearBackwardCpuOneDnnFloat32, GradInputMatchesOneDnn)
+TEST(LinearBackwardCpuFloat32, GradInputMatchesOneDnn)
 {
     for (const auto &shape : options::correctness_shapes)
     {
@@ -74,7 +74,7 @@ TEST(LinearBackwardCpuOneDnnFloat32, GradInputMatchesOneDnn)
     }
 }
 
-TEST(LinearBackwardCpuOneDnnFloat32, GradWeightsMatchesOneDnn)
+TEST(LinearBackwardCpuFloat32, GradWeightsMatchesOneDnn)
 {
     for (const auto &shape : options::correctness_shapes)
     {
@@ -82,7 +82,7 @@ TEST(LinearBackwardCpuOneDnnFloat32, GradWeightsMatchesOneDnn)
     }
 }
 
-TEST(LinearBackwardCpuOneDnnFloat32, GradBiasMatchesOneDnn)
+TEST(LinearBackwardCpuFloat32, GradBiasMatchesOneDnn)
 {
     for (const auto &shape : options::grad_bias_correctness_shapes)
     {
@@ -90,7 +90,7 @@ TEST(LinearBackwardCpuOneDnnFloat32, GradBiasMatchesOneDnn)
     }
 }
 
-TEST(LinearBackwardCpuOneDnnFloat32, GradInputBenchmarkAgainstOneDnn)
+TEST(LinearBackwardCpuFloat32, GradInputBenchmarkAgainstOneDnn)
 {
     for (const auto &shape : options::benchmark_shapes)
     {
@@ -98,7 +98,7 @@ TEST(LinearBackwardCpuOneDnnFloat32, GradInputBenchmarkAgainstOneDnn)
     }
 }
 
-TEST(LinearBackwardCpuOneDnnFloat32, GradWeightsBenchmarkAgainstOneDnn)
+TEST(LinearBackwardCpuFloat32, GradWeightsBenchmarkAgainstOneDnn)
 {
     for (const auto &shape : options::benchmark_shapes)
     {
@@ -106,7 +106,7 @@ TEST(LinearBackwardCpuOneDnnFloat32, GradWeightsBenchmarkAgainstOneDnn)
     }
 }
 
-TEST(LinearBackwardCpuOneDnnFloat32, GradBiasBenchmarkAgainstOneDnn)
+TEST(LinearBackwardCpuFloat32, GradBiasBenchmarkAgainstOneDnn)
 {
     for (const auto &shape : options::grad_bias_benchmark_shapes)
     {

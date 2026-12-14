@@ -8,6 +8,9 @@ build:debug --compilation_mode=dbg
 
 build:onednn --define=KL_ONEDNN=1
 
+build:cpu --define=KL_BACKEND=CPU
+build:cpu --config=onednn
+
 build:cuda --define=KL_BACKEND=CUDA
 build:cuda --@rules_cuda//cuda:compiler=nvcc
 build:cuda --@rules_cuda//cuda:copts=-std=c++20

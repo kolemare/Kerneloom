@@ -81,7 +81,7 @@ namespace
     }
 }
 
-TEST(ActivationForwardCpuOneDnnFloat32, ReluCorrectness)
+TEST(ActivationForwardCpuFloat32, ReluCorrectness)
 {
     for (const auto &shape : options::elementwise_correctness_shapes)
     {
@@ -97,7 +97,7 @@ TEST(ActivationForwardCpuOneDnnFloat32, ReluCorrectness)
     }
 }
 
-TEST(ActivationForwardCpuOneDnnFloat32, SigmoidCorrectness)
+TEST(ActivationForwardCpuFloat32, SigmoidCorrectness)
 {
     for (const auto &shape : options::elementwise_correctness_shapes)
     {
@@ -113,7 +113,7 @@ TEST(ActivationForwardCpuOneDnnFloat32, SigmoidCorrectness)
     }
 }
 
-TEST(ActivationForwardCpuOneDnnFloat32, TanhCorrectness)
+TEST(ActivationForwardCpuFloat32, TanhCorrectness)
 {
     for (const auto &shape : options::elementwise_correctness_shapes)
     {
@@ -129,7 +129,7 @@ TEST(ActivationForwardCpuOneDnnFloat32, TanhCorrectness)
     }
 }
 
-TEST(ActivationForwardCpuOneDnnFloat32, SoftmaxCorrectness)
+TEST(ActivationForwardCpuFloat32, SoftmaxCorrectness)
 {
     for (const auto &shape : options::softmax_correctness_shapes)
     {
@@ -138,7 +138,7 @@ TEST(ActivationForwardCpuOneDnnFloat32, SoftmaxCorrectness)
     }
 }
 
-TEST(ActivationForwardCpuOneDnnFloat32, ReluBenchmark)
+TEST(ActivationForwardCpuFloat32, ReluBenchmark)
 {
     for (const auto &shape : options::elementwise_benchmark_shapes)
     {
@@ -153,7 +153,7 @@ TEST(ActivationForwardCpuOneDnnFloat32, ReluBenchmark)
     }
 }
 
-TEST(ActivationForwardCpuOneDnnFloat32, SigmoidBenchmark)
+TEST(ActivationForwardCpuFloat32, SigmoidBenchmark)
 {
     for (const auto &shape : options::elementwise_benchmark_shapes)
     {
@@ -168,7 +168,7 @@ TEST(ActivationForwardCpuOneDnnFloat32, SigmoidBenchmark)
     }
 }
 
-TEST(ActivationForwardCpuOneDnnFloat32, TanhBenchmark)
+TEST(ActivationForwardCpuFloat32, TanhBenchmark)
 {
     for (const auto &shape : options::elementwise_benchmark_shapes)
     {
@@ -183,7 +183,7 @@ TEST(ActivationForwardCpuOneDnnFloat32, TanhBenchmark)
     }
 }
 
-TEST(ActivationForwardCpuOneDnnFloat32, SoftmaxBenchmark)
+TEST(ActivationForwardCpuFloat32, SoftmaxBenchmark)
 {
     for (const auto &shape : options::softmax_benchmark_shapes)
     {

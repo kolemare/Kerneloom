@@ -88,7 +88,7 @@ namespace
     }
 }
 
-TEST(ActivationBackwardCpuOneDnnFloat32, ReluCorrectness_HugeTensor)
+TEST(ActivationBackwardCpuFloat32, ReluCorrectness_HugeTensor)
 {
     runElementwiseCorrectness(
         options::elementwise_huge::element_count,
@@ -103,7 +103,7 @@ TEST(ActivationBackwardCpuOneDnnFloat32, ReluCorrectness_HugeTensor)
         options::elementwise_relative_tolerance);
 }
 
-TEST(ActivationBackwardCpuOneDnnFloat32, SigmoidCorrectness_HugeTensor)
+TEST(ActivationBackwardCpuFloat32, SigmoidCorrectness_HugeTensor)
 {
     runElementwiseCorrectness(
         options::elementwise_huge::element_count,
@@ -118,7 +118,7 @@ TEST(ActivationBackwardCpuOneDnnFloat32, SigmoidCorrectness_HugeTensor)
         options::elementwise_relative_tolerance);
 }
 
-TEST(ActivationBackwardCpuOneDnnFloat32, TanhCorrectness_HugeTensor)
+TEST(ActivationBackwardCpuFloat32, TanhCorrectness_HugeTensor)
 {
     runElementwiseCorrectness(
         options::elementwise_huge::element_count,
@@ -133,14 +133,14 @@ TEST(ActivationBackwardCpuOneDnnFloat32, TanhCorrectness_HugeTensor)
         options::elementwise_relative_tolerance);
 }
 
-TEST(ActivationBackwardCpuOneDnnFloat32, SoftmaxCorrectness_HugeTensor)
+TEST(ActivationBackwardCpuFloat32, SoftmaxCorrectness_HugeTensor)
 {
     runSoftmaxCorrectness(
         options::softmax_huge::batch_size,
         options::softmax_huge::class_count);
 }
 
-TEST(ActivationBackwardCpuOneDnnFloat32, ReluBenchmark_HugeTensor)
+TEST(ActivationBackwardCpuFloat32, ReluBenchmark_HugeTensor)
 {
     runElementwiseBenchmark(
         "ReLU Backward CPU Float32 Huge Tensor",
@@ -154,7 +154,7 @@ TEST(ActivationBackwardCpuOneDnnFloat32, ReluBenchmark_HugeTensor)
         kl::backward_relu_cpu_float32);
 }
 
-TEST(ActivationBackwardCpuOneDnnFloat32, SigmoidBenchmark_HugeTensor)
+TEST(ActivationBackwardCpuFloat32, SigmoidBenchmark_HugeTensor)
 {
     runElementwiseBenchmark(
         "Sigmoid Backward CPU Float32 Huge Tensor",
@@ -168,7 +168,7 @@ TEST(ActivationBackwardCpuOneDnnFloat32, SigmoidBenchmark_HugeTensor)
         kl::backward_sigmoid_cpu_float32);
 }
 
-TEST(ActivationBackwardCpuOneDnnFloat32, TanhBenchmark_HugeTensor)
+TEST(ActivationBackwardCpuFloat32, TanhBenchmark_HugeTensor)
 {
     runElementwiseBenchmark(
         "Tanh Backward CPU Float32 Huge Tensor",
@@ -182,7 +182,7 @@ TEST(ActivationBackwardCpuOneDnnFloat32, TanhBenchmark_HugeTensor)
         kl::backward_tanh_cpu_float32);
 }
 
-TEST(ActivationBackwardCpuOneDnnFloat32, SoftmaxBenchmark_HugeTensor)
+TEST(ActivationBackwardCpuFloat32, SoftmaxBenchmark_HugeTensor)
 {
     runSoftmaxBenchmark(
         "Softmax Backward CPU Float32 Huge Tensor",

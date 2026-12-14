@@ -49,7 +49,7 @@ namespace
     }
 }
 
-TEST(MaxPool2dForwardCpuOneDnnFloat32, MatchesOneDnn_RegularLarge)
+TEST(MaxPool2dForwardCpuFloat32, MatchesOneDnn_RegularLarge)
 {
     runCase(
         nullptr,
@@ -67,7 +67,7 @@ TEST(MaxPool2dForwardCpuOneDnnFloat32, MatchesOneDnn_RegularLarge)
         options::regular_large::padding_width);
 }
 
-TEST(MaxPool2dForwardCpuOneDnnFloat32, MatchesOneDnn_DemandingOddShape)
+TEST(MaxPool2dForwardCpuFloat32, MatchesOneDnn_DemandingOddShape)
 {
     runCase(
         nullptr,
@@ -85,7 +85,7 @@ TEST(MaxPool2dForwardCpuOneDnnFloat32, MatchesOneDnn_DemandingOddShape)
         options::demanding_odd_shape::padding_width);
 }
 
-TEST(MaxPool2dForwardCpuOneDnnFloat32, MatchesOneDnn_PaddedStrideOne)
+TEST(MaxPool2dForwardCpuFloat32, MatchesOneDnn_PaddedStrideOne)
 {
     runCase(
         nullptr,
@@ -103,7 +103,7 @@ TEST(MaxPool2dForwardCpuOneDnnFloat32, MatchesOneDnn_PaddedStrideOne)
         options::padded_stride_one::padding_width);
 }
 
-TEST(MaxPool2dForwardCpuOneDnnFloat32, MatchesOneDnn_PaddedStrideTwo)
+TEST(MaxPool2dForwardCpuFloat32, MatchesOneDnn_PaddedStrideTwo)
 {
     runCase(
         nullptr,
@@ -121,7 +121,7 @@ TEST(MaxPool2dForwardCpuOneDnnFloat32, MatchesOneDnn_PaddedStrideTwo)
         options::padded_stride_two::padding_width);
 }
 
-TEST(MaxPool2dForwardCpuOneDnnFloat32, BenchmarkAgainstOneDnn_RegularLarge)
+TEST(MaxPool2dForwardCpuFloat32, BenchmarkAgainstOneDnn_RegularLarge)
 {
     runCase(
         "MaxPool2d Forward CPU Float32 Regular Large",
@@ -139,7 +139,7 @@ TEST(MaxPool2dForwardCpuOneDnnFloat32, BenchmarkAgainstOneDnn_RegularLarge)
         options::regular_large::padding_width);
 }
 
-TEST(MaxPool2dForwardCpuOneDnnFloat32, BenchmarkAgainstOneDnn_DemandingOddShape)
+TEST(MaxPool2dForwardCpuFloat32, BenchmarkAgainstOneDnn_DemandingOddShape)
 {
     runCase(
         "MaxPool2d Forward CPU Float32 Demanding Odd Shape",
@@ -157,7 +157,7 @@ TEST(MaxPool2dForwardCpuOneDnnFloat32, BenchmarkAgainstOneDnn_DemandingOddShape)
         options::demanding_odd_shape::padding_width);
 }
 
-TEST(MaxPool2dForwardCpuOneDnnFloat32, BenchmarkAgainstOneDnn_PaddedStrideOne)
+TEST(MaxPool2dForwardCpuFloat32, BenchmarkAgainstOneDnn_PaddedStrideOne)
 {
     runCase(
         "MaxPool2d Forward CPU Float32 Padded Stride One",
@@ -175,7 +175,7 @@ TEST(MaxPool2dForwardCpuOneDnnFloat32, BenchmarkAgainstOneDnn_PaddedStrideOne)
         options::padded_stride_one::padding_width);
 }
 
-TEST(MaxPool2dForwardCpuOneDnnFloat32, BenchmarkAgainstOneDnn_PaddedStrideTwo)
+TEST(MaxPool2dForwardCpuFloat32, BenchmarkAgainstOneDnn_PaddedStrideTwo)
 {
     runCase(
         "MaxPool2d Forward CPU Float32 Padded Stride Two",

@@ -45,7 +45,7 @@ namespace
     }
 }
 
-TEST(LinearForwardCpuOneDnnFloat32, MatchesOneDnn_NoBias)
+TEST(LinearForwardCpuFloat32, MatchesOneDnn_NoBias)
 {
     for (const auto &shape : options::correctness_shapes)
     {
@@ -53,7 +53,7 @@ TEST(LinearForwardCpuOneDnnFloat32, MatchesOneDnn_NoBias)
     }
 }
 
-TEST(LinearForwardCpuOneDnnFloat32, MatchesOneDnn_WithBias)
+TEST(LinearForwardCpuFloat32, MatchesOneDnn_WithBias)
 {
     for (const auto &shape : options::correctness_shapes)
     {
@@ -61,7 +61,7 @@ TEST(LinearForwardCpuOneDnnFloat32, MatchesOneDnn_WithBias)
     }
 }
 
-TEST(LinearForwardCpuOneDnnFloat32, BenchmarkAgainstOneDnn_NoBias)
+TEST(LinearForwardCpuFloat32, BenchmarkAgainstOneDnn_NoBias)
 {
     for (const auto &shape : options::no_bias_benchmark_shapes)
     {
@@ -69,7 +69,7 @@ TEST(LinearForwardCpuOneDnnFloat32, BenchmarkAgainstOneDnn_NoBias)
     }
 }
 
-TEST(LinearForwardCpuOneDnnFloat32, BenchmarkAgainstOneDnn_WithBias)
+TEST(LinearForwardCpuFloat32, BenchmarkAgainstOneDnn_WithBias)
 {
     for (const auto &shape : options::bias_benchmark_shapes)
     {

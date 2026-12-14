@@ -9,9 +9,6 @@ target_link_libraries(kerneloom_cpu_test_support INTERFACE kerneloom_test_suppor
 
 function(kl_add_test_suites source_pattern test_support run_serial)
     file(GLOB suite_sources CONFIGURE_DEPENDS "${source_pattern}")
-    if(ARGN)
-        list(FILTER suite_sources EXCLUDE REGEX "${ARGN}")
-    endif()
     foreach(source IN LISTS suite_sources)
         get_filename_component(suite "${source}" NAME_WE)
         set(suite_objects ${suite}_objects)
@@ -47,8 +44,6 @@ function(kl_add_backend_tests backend vendor_extension)
     set(KL_TEST_SUITE_OBJECTS "${KL_TEST_SUITE_OBJECTS}" PARENT_SCOPE)
 endfunction()
 
-kl_add_test_suites("suites/cpu/*_test.cpp" kerneloom_cpu_test_support FALSE "/cpu_onednn_")
-
 if(KL_ENABLE_CUDA)
     find_package(CUDAToolkit REQUIRED)
     find_package(CUDNN REQUIRED)
@@ -76,7 +71,7 @@ if(KL_ENABLE_ONEDNN)
     find_package(dnnl 3 CONFIG REQUIRED)
     add_library(kerneloom_onednn_test_support STATIC suites/cpu/vendor/onednn.cpp)
     target_link_libraries(kerneloom_onednn_test_support PUBLIC kerneloom_cpu_test_support DNNL::dnnl)
-    kl_add_test_suites("suites/cpu/cpu_onednn_*_test.cpp" kerneloom_onednn_test_support TRUE)
+    kl_add_test_suites("suites/cpu/*_test.cpp" kerneloom_onednn_test_support TRUE)
 endif()
 
 if(NOT KL_TEST_SUITE_OBJECTS)
