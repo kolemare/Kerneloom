@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(KL_ENABLE_CUDA "Enable CUDA backend" OFF)
 option(KL_ENABLE_ROCM "Enable ROCm backend" OFF)
+option(KL_ENABLE_ONEDNN "Enable oneDNN comparisons in CPU tests" OFF)
 option(KL_BUILD_APP "Build Kerneloom application binary" ON)
 option(KL_BUILD_TESTS "Build Kerneloom tests" OFF)
 

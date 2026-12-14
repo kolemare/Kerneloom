@@ -16,7 +16,7 @@ def remove(path):
         shutil.rmtree(path)
 
 
-def cmake_build(ctx, build_dir, cuda=False, rocm=False, debug=False, tests=False, jobs=16):
+def cmake_build(ctx, build_dir, cuda=False, rocm=False, debug=False, tests=False, jobs=16, onednn=False):
     if cuda and rocm:
         raise ValueError("choose only one backend: --cuda or --rocm")
 
@@ -29,6 +29,8 @@ def cmake_build(ctx, build_dir, cuda=False, rocm=False, debug=False, tests=False
 
     if tests:
         args += ["-DKL_BUILD_TESTS=ON", "-DKL_BUILD_APP=OFF"]
+        if onednn:
+            args.append("-DKL_ENABLE_ONEDNN=ON")
 
     ctx.run(f"cmake -S . -B {build_dir} {' '.join(args)}", pty=True)
     ctx.run(f"cmake --build {build_dir} -j {jobs}", pty=True)
@@ -73,6 +75,7 @@ def build(
     rocm_tests=False,
     debug=False,
     jobs=32,
+    onednn=False,
 ):
     test_backends = (cpu_tests, cuda_tests, rocm_tests)
     if sum(test_backends) > 1:
@@ -88,6 +91,7 @@ def build(
         debug=debug,
         tests=tests,
         jobs=jobs,
+        onednn=cpu_tests or onednn,
     )
 
 
@@ -100,7 +104,7 @@ def run(ctx):
 def test(ctx, filter=None, repeat=0):
     if not TEST_BINARY.is_file():
         raise Exit(
-            "Combined test executable is missing. "
+            f"Combined test executable is missing at {TEST_BINARY}. "
             "Run invoke build with --cpu-tests, --cuda-tests, or --rocm-tests.",
             code=1,
         )

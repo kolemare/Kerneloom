@@ -81,18 +81,64 @@ namespace kl
             {
                 for (std::size_t out = begin; out < end; ++out)
                 {
-                    float sum = 0.0f;
+                    double sum = 0.0;
 
                     for (std::size_t n = 0; n < batch_size; ++n)
                     {
                         sum += grad_output[n * output_features + out];
                     }
 
-                    grad_bias[out] = sum;
+                    grad_bias[out] = static_cast<float>(sum);
                 }
             }
         };
 
+    }
+
+    void backward_linear_grad_input_cpu_float32(
+        const Tensor &weights,
+        const Tensor &grad_output,
+        Tensor &grad_input)
+    {
+        const std::size_t input_features = weights.shape()[1];
+        const std::size_t output_features = weights.shape()[0];
+        GradInputTask task{
+            static_cast<const float *>(grad_output.data()),
+            static_cast<const float *>(weights.data()),
+            static_cast<float *>(grad_input.data()),
+            input_features,
+            output_features};
+        cpu_parallel_for(0, grad_output.shape()[0] * input_features, task);
+    }
+
+    void backward_linear_grad_weights_cpu_float32(
+        const Tensor &input,
+        const Tensor &grad_output,
+        Tensor &grad_weights)
+    {
+        const std::size_t input_features = input.shape()[1];
+        const std::size_t output_features = grad_output.shape()[1];
+        GradWeightsTask task{
+            static_cast<const float *>(input.data()),
+            static_cast<const float *>(grad_output.data()),
+            static_cast<float *>(grad_weights.data()),
+            input.shape()[0],
+            input_features,
+            output_features};
+        cpu_parallel_for(0, output_features * input_features, task);
+    }
+
+    void backward_linear_grad_bias_cpu_float32(
+        const Tensor &grad_output,
+        Tensor &grad_bias)
+    {
+        const std::size_t output_features = grad_output.shape()[1];
+        GradBiasTask task{
+            static_cast<const float *>(grad_output.data()),
+            static_cast<float *>(grad_bias.data()),
+            grad_output.shape()[0],
+            output_features};
+        cpu_parallel_for(0, output_features, task);
     }
 
     void backward_linear_cpu_float32(
@@ -103,65 +149,11 @@ namespace kl
         Tensor &grad_weights,
         Tensor *grad_bias)
     {
-        const std::size_t batch_size = input.shape()[0];
-        const std::size_t input_features = input.shape()[1];
-        const std::size_t output_features = weights.shape()[0];
-
-        const float *input_data =
-            static_cast<const float *>(input.data());
-
-        const float *weights_data =
-            static_cast<const float *>(weights.data());
-
-        const float *grad_output_data =
-            static_cast<const float *>(grad_output.data());
-
-        float *grad_input_data =
-            static_cast<float *>(grad_input.data());
-
-        float *grad_weights_data =
-            static_cast<float *>(grad_weights.data());
-
-        GradInputTask grad_input_task{
-            grad_output_data,
-            weights_data,
-            grad_input_data,
-            input_features,
-            output_features};
-
-        cpu_parallel_for(
-            0,
-            batch_size * input_features,
-            grad_input_task);
-
-        GradWeightsTask grad_weights_task{
-            input_data,
-            grad_output_data,
-            grad_weights_data,
-            batch_size,
-            input_features,
-            output_features};
-
-        cpu_parallel_for(
-            0,
-            output_features * input_features,
-            grad_weights_task);
-
-        if (grad_bias != nullptr)
+        backward_linear_grad_input_cpu_float32(weights, grad_output, grad_input);
+        backward_linear_grad_weights_cpu_float32(input, grad_output, grad_weights);
+        if (grad_bias)
         {
-            float *grad_bias_data =
-                static_cast<float *>(grad_bias->data());
-
-            GradBiasTask grad_bias_task{
-                grad_output_data,
-                grad_bias_data,
-                batch_size,
-                output_features};
-
-            cpu_parallel_for(
-                0,
-                output_features,
-                grad_bias_task);
+            backward_linear_grad_bias_cpu_float32(grad_output, *grad_bias);
         }
     }
 

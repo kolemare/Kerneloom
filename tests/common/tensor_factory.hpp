@@ -143,6 +143,10 @@ namespace kl::test
                 max_value,
                 seed);
 
+        if (device.type() == DeviceType::CPU)
+        {
+            return tensor;
+        }
         return tensor.to(device);
     }
 

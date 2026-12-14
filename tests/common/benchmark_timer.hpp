@@ -35,7 +35,7 @@ namespace kl::test
     };
 
     template <typename Fn>
-    double benchmarkGpu(
+    double benchmarkDevice(
         Device device,
         std::size_t warmup_iterations,
         std::size_t measured_iterations,
@@ -82,6 +82,18 @@ namespace kl::test
         }
 
         return total_ms / static_cast<double>(measured_iterations);
+    }
+
+    template <typename Fn>
+    double benchmarkGpu(
+        Device device,
+        std::size_t warmup_iterations,
+        std::size_t measured_iterations,
+        bool print_each_iteration,
+        const char *name,
+        Fn &&fn)
+    {
+        return benchmarkDevice(device, warmup_iterations, measured_iterations, print_each_iteration, name, fn);
     }
 
 }

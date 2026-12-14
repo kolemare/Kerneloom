@@ -17,6 +17,16 @@ ROCM_ONLY = select({
 
 CUDA_VENDOR_HEADERS = glob(["suites/cuda/vendor/**/*.cuh"])
 
+config_setting(
+    name = "onednn_enabled",
+    define_values = {"KL_ONEDNN": "1"},
+)
+
+ONEDNN_ONLY = select({
+    ":onednn_enabled": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
 ROCM_VENDOR_HEADERS = glob(["suites/rocm/vendor/**/*.hiph"])
 
 TEST_HEADERS = glob(["common/**/*.hpp", "options/**/*.hpp"])
@@ -80,7 +90,26 @@ cc_library(
     target_compatible_with = ROCM_ONLY,
 )
 
-CPU_SUITES = backend_tests("cpu", ":cpu_test_support")
+CPU_ONEDNN_SOURCES = ["suites/cpu/cpu_onednn_*_test.cpp"]
+
+CPU_SUITES = backend_tests("cpu", ":cpu_test_support", exclude = CPU_ONEDNN_SOURCES)
+
+cc_library(
+    name = "onednn_test_support",
+    srcs = ["suites/cpu/vendor/onednn.cpp"],
+    hdrs = glob(["suites/cpu/vendor/*.hpp"]),
+    testonly = True,
+    deps = [":cpu_test_support", "@kerneloom_onednn//:dnnl"],
+    target_compatible_with = ONEDNN_ONLY,
+)
+
+CPU_ONEDNN_SUITES = backend_tests(
+    "cpu_onednn",
+    ":onednn_test_support",
+    ONEDNN_ONLY,
+    exclusive = True,
+    include = CPU_ONEDNN_SOURCES,
+)
 
 CUDA_SUITES = backend_tests("cuda", ":cuda_test_support", CUDA_ONLY, exclusive = True)
 
@@ -93,6 +122,9 @@ cc_test(
     deps = ["@googletest//:gtest_main"] + CPU_SUITES + select({
         "//:cuda": CUDA_SUITES,
         "//:rocm": ROCM_SUITES,
+        "//conditions:default": [],
+    }) + select({
+        ":onednn_enabled": CPU_ONEDNN_SUITES,
         "//conditions:default": [],
     }),
 )

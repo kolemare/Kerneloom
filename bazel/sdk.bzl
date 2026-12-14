@@ -1,4 +1,4 @@
-"""Expose the host GPU SDKs used by the C++ tests and the ROCm runtime."""
+"""Expose the host SDKs used by the C++ tests and the ROCm runtime."""
 
 
 def _sdk_root(ctx, variable, defaults, header):
@@ -69,6 +69,24 @@ cc_library(
     ))
 
 
+def _onednn_impl(ctx):
+    root = _sdk_root(ctx, "ONEDNN_ROOT", ["/usr/local", "/usr"], "oneapi/dnnl/dnnl.hpp")
+    ctx.symlink(ctx.path(root + "/include/oneapi/dnnl"), "include/oneapi/dnnl")
+    ctx.file("BUILD.bazel", """
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "dnnl",
+    hdrs = glob(["include/oneapi/dnnl/*.h", "include/oneapi/dnnl/*.hpp"]),
+    includes = ["include"],
+    linkopts = %s,
+    visibility = ["//visibility:public"],
+)
+""" % repr(_link_options(ctx, root, ["dnnl"])))
+
+
 local_cudnn_repo = repository_rule(implementation = _cudnn_impl, local = True)
 
 local_rocm_repo = repository_rule(implementation = _rocm_impl, local = True)
+
+local_onednn_repo = repository_rule(implementation = _onednn_impl, local = True)
