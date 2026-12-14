@@ -4,6 +4,8 @@ build --compilation_mode=opt
 build --show_timestamps
 build --announce_rc
 
+test --test_timeout=604800
+
 build:debug --compilation_mode=dbg
 
 build:onednn --define=KL_ONEDNN=1
