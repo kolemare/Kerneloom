@@ -3,6 +3,7 @@
 
 #ifdef KL_ENABLE_CUDA
 
+#include "common/tensor_factory.hpp"
 #include "suites/cuda/vendor/cublas_handle.cuh"
 
 #include <core/device.hpp>
@@ -13,42 +14,9 @@
 #include <cublas_v2.h>
 
 #include <cstddef>
-#include <stdexcept>
 
 namespace kl::test
 {
-
-    inline void check_cublas(
-        cublasStatus_t status,
-        const char *message)
-    {
-        if (status != CUBLAS_STATUS_SUCCESS)
-        {
-            throw std::runtime_error(
-                message);
-        }
-    }
-
-    inline Tensor makeOnesCudaFloat32(
-        std::size_t size)
-    {
-        Tensor ones_cpu(
-            Shape{size},
-            DType::Float32,
-            Device::cpu());
-
-        float *data =
-            static_cast<float *>(ones_cpu.data());
-
-        for (std::size_t i = 0; i < size; ++i)
-        {
-            data[i] =
-                1.0F;
-        }
-
-        return ones_cpu.to(
-            Device::cuda());
-    }
 
     inline void cublasLinearForwardFloat32(
         CublasHandle &handle,
@@ -159,8 +127,7 @@ namespace kl::test
             Device::cuda());
 
         Tensor ones =
-            makeOnesCudaFloat32(
-                input.shape()[0]);
+            makeOnesFloat32(input.shape()[0], Device::cuda());
 
         CublasHandle handle;
 

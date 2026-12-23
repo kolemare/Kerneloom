@@ -9,8 +9,6 @@
 
 #include <cudnn.h>
 
-#include <stdexcept>
-
 namespace kl::test
 {
 
@@ -32,7 +30,7 @@ namespace kl::test
         const float beta =
             0.0F;
 
-        const cudnnStatus_t status =
+        check_cudnn(
             cudnnActivationBackward(
                 handle.get(),
                 activation_descriptor.get(),
@@ -45,13 +43,8 @@ namespace kl::test
                 input.data(),
                 &beta,
                 output_gradient_descriptor.get(),
-                output_gradient.data());
-
-        if (status != CUDNN_STATUS_SUCCESS)
-        {
-            throw std::runtime_error(
-                "cuDNN activation backward failed");
-        }
+                output_gradient.data()),
+            "cuDNN activation backward failed");
     }
 
     inline void cudnnActivationBackwardFloat32(
@@ -134,7 +127,7 @@ namespace kl::test
         const float beta =
             0.0F;
 
-        const cudnnStatus_t status =
+        check_cudnn(
             cudnnSoftmaxBackward(
                 handle.get(),
                 CUDNN_SOFTMAX_ACCURATE,
@@ -146,13 +139,8 @@ namespace kl::test
                 gradient.data(),
                 &beta,
                 output_gradient_descriptor.get(),
-                output_gradient.data());
-
-        if (status != CUDNN_STATUS_SUCCESS)
-        {
-            throw std::runtime_error(
-                "cuDNN softmax backward failed");
-        }
+                output_gradient.data()),
+            "cuDNN softmax backward failed");
     }
 
     inline void cudnnSoftmaxBackwardFloat32(

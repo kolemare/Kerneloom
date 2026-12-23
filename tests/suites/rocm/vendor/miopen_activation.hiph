@@ -3,7 +3,7 @@
 
 #ifdef KL_ENABLE_ROCM
 
-#include "suites/rocm/vendor/miopen_maxpool2d.hiph"
+#include "suites/rocm/vendor/miopen_descriptors.hiph"
 
 #include <core/tensor.hpp>
 
@@ -15,74 +15,26 @@ namespace kl::test
     class MiopenActivationDescriptor
     {
     public:
-        explicit MiopenActivationDescriptor(
-            miopenActivationMode_t mode)
+        explicit MiopenActivationDescriptor(miopenActivationMode_t mode)
+            : descriptor_(makeVendorResource<miopenActivationDescriptor_t, miopenDestroyActivationDescriptor>(
+                  miopenCreateActivationDescriptor, check_miopen, "Failed to create MIOpen activation descriptor"))
         {
+            const double parameter = mode == miopenActivationTANH ? 1.0 : 0.0;
             check_miopen(
-                miopenCreateActivationDescriptor(
-                    &descriptor_),
-                "Failed to create MIOpen activation descriptor");
-
-            double alpha =
-                0.0;
-
-            double beta =
-                0.0;
-
-            double gamma =
-                0.0;
-
-            if (mode == miopenActivationTANH)
-            {
-                alpha =
-                    1.0;
-
-                beta =
-                    1.0;
-
-                gamma =
-                    1.0;
-            }
-
-            check_miopen(
-                miopenSetActivationDescriptor(
-                    descriptor_,
-                    mode,
-                    alpha,
-                    beta,
-                    gamma),
+                miopenSetActivationDescriptor(descriptor_.get(), mode, parameter, parameter, parameter),
                 "Failed to set MIOpen activation descriptor");
         }
 
-        ~MiopenActivationDescriptor()
-        {
-            if (descriptor_ != nullptr)
-            {
-                (void)miopenDestroyActivationDescriptor(
-                    descriptor_);
-            }
-        }
-
-        MiopenActivationDescriptor(
-            const MiopenActivationDescriptor &) = delete;
-
-        MiopenActivationDescriptor &operator=(
-            const MiopenActivationDescriptor &) = delete;
-
-        MiopenActivationDescriptor(
-            MiopenActivationDescriptor &&) = delete;
-
-        MiopenActivationDescriptor &operator=(
-            MiopenActivationDescriptor &&) = delete;
+        MiopenActivationDescriptor(const MiopenActivationDescriptor &) = delete;
+        MiopenActivationDescriptor &operator=(const MiopenActivationDescriptor &) = delete;
 
         [[nodiscard]] miopenActivationDescriptor_t get() const
         {
-            return descriptor_;
+            return descriptor_.get();
         }
 
     private:
-        miopenActivationDescriptor_t descriptor_ =
-            nullptr;
+        VendorResource<miopenActivationDescriptor_t, miopenDestroyActivationDescriptor> descriptor_;
     };
 
     inline void miopenActivationForwardFloat32(

@@ -9,21 +9,8 @@
 
 #include <cublas_v2.h>
 
-#include <stdexcept>
-
 namespace kl::test
 {
-
-    inline void check_cublas_linear_backward(
-        cublasStatus_t status,
-        const char *message)
-    {
-        if (status != CUBLAS_STATUS_SUCCESS)
-        {
-            throw std::runtime_error(
-                message);
-        }
-    }
 
     inline void cublasLinearBackwardGradInputFloat32(
         CublasHandle &handle,
@@ -46,7 +33,7 @@ namespace kl::test
         const float beta =
             0.0F;
 
-        check_cublas_linear_backward(
+        check_cublas(
             cublasSgemm(
                 handle.get(),
                 CUBLAS_OP_N,
@@ -108,7 +95,7 @@ namespace kl::test
         const float beta =
             0.0F;
 
-        check_cublas_linear_backward(
+        check_cublas(
             cublasSgemm(
                 handle.get(),
                 CUBLAS_OP_N,
@@ -167,7 +154,7 @@ namespace kl::test
         const float beta =
             0.0F;
 
-        check_cublas_linear_backward(
+        check_cublas(
             cublasSgemv(
                 handle.get(),
                 CUBLAS_OP_N,
@@ -194,8 +181,7 @@ namespace kl::test
             grad_output.device());
 
         const Tensor ones =
-            makeOnesCudaFloat32(
-                grad_output.shape()[0]);
+            makeOnesFloat32(grad_output.shape()[0], Device::cuda());
 
         CublasHandle handle;
 

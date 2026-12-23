@@ -1,6 +1,8 @@
 #ifndef KL_TEST_HIPBLASLT_LINEAR_HPP
 #define KL_TEST_HIPBLASLT_LINEAR_HPP
 
+#include "common/vendor_resource.hpp"
+
 #include <core/tensor.hpp>
 
 #ifdef KL_ENABLE_ROCM
@@ -10,11 +12,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 
 namespace kl::test
 {
@@ -29,20 +29,6 @@ namespace kl::test
         }
     }
 
-    template <typename Handle, auto Destroy>
-    using HipblasLtResource = std::unique_ptr<std::remove_pointer_t<Handle>, decltype(Destroy)>;
-
-    template <typename Handle, auto Destroy, typename Create, typename... Args>
-    HipblasLtResource<Handle, Destroy> makeHipblasLtResource(
-        Create create, const char *operation, Args... args)
-    {
-        Handle handle = nullptr;
-        const auto status = create(&handle, args...);
-        HipblasLtResource<Handle, Destroy> resource(handle, Destroy);
-        checkHipblasLt(status, operation);
-        return resource;
-    }
-
     // The tensors and any bias must stay alive until the submitted work completes.
     class HipblasLtMatmul
     {
@@ -54,10 +40,10 @@ namespace kl::test
             hipblasOperation_t op_b,
             Tensor &output,
             const Tensor *bias = nullptr)
-            : handle_(makeHipblasLtResource<hipblasLtHandle_t, hipblasLtDestroy>(
-                  hipblasLtCreate, "hipblasLtCreate")),
-              descriptor_(makeHipblasLtResource<hipblasLtMatmulDesc_t, hipblasLtMatmulDescDestroy>(
-                  hipblasLtMatmulDescCreate, "hipblasLtMatmulDescCreate",
+            : handle_(makeVendorResource<hipblasLtHandle_t, hipblasLtDestroy>(
+                  hipblasLtCreate, checkHipblasLt, "hipblasLtCreate")),
+              descriptor_(makeVendorResource<hipblasLtMatmulDesc_t, hipblasLtMatmulDescDestroy>(
+                  hipblasLtMatmulDescCreate, checkHipblasLt, "hipblasLtMatmulDescCreate",
                   HIPBLAS_COMPUTE_32F, HIP_R_32F)),
               a_layout_(make_layout(a)),
               b_layout_(make_layout(b)),
@@ -91,9 +77,9 @@ namespace kl::test
                     "Set hipBLASLt bias pointer");
             }
 
-            const auto preference = makeHipblasLtResource<
+            const auto preference = makeVendorResource<
                 hipblasLtMatmulPreference_t, hipblasLtMatmulPreferenceDestroy>(
-                hipblasLtMatmulPreferenceCreate, "hipblasLtMatmulPreferenceCreate");
+                hipblasLtMatmulPreferenceCreate, checkHipblasLt, "hipblasLtMatmulPreferenceCreate");
 
             constexpr std::uint64_t max_workspace_bytes = 32 * 1024 * 1024;
             checkHipblasLt(
@@ -160,20 +146,20 @@ namespace kl::test
             return tensor.rank() == 1 ? 1 : tensor.shape()[0];
         }
 
-        static HipblasLtResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy> make_layout(
+        static VendorResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy> make_layout(
             const Tensor &tensor)
         {
             const auto rows = matrix_rows(tensor);
-            return makeHipblasLtResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy>(
-                hipblasLtMatrixLayoutCreate, "hipblasLtMatrixLayoutCreate",
+            return makeVendorResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy>(
+                hipblasLtMatrixLayoutCreate, checkHipblasLt, "hipblasLtMatrixLayoutCreate",
                 HIP_R_32F, rows, matrix_columns(tensor), static_cast<std::int64_t>(rows));
         }
 
-        HipblasLtResource<hipblasLtHandle_t, hipblasLtDestroy> handle_;
-        HipblasLtResource<hipblasLtMatmulDesc_t, hipblasLtMatmulDescDestroy> descriptor_;
-        HipblasLtResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy> a_layout_;
-        HipblasLtResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy> b_layout_;
-        HipblasLtResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy> output_layout_;
+        VendorResource<hipblasLtHandle_t, hipblasLtDestroy> handle_;
+        VendorResource<hipblasLtMatmulDesc_t, hipblasLtMatmulDescDestroy> descriptor_;
+        VendorResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy> a_layout_;
+        VendorResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy> b_layout_;
+        VendorResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy> output_layout_;
         const void *a_;
         const void *b_;
         void *output_;
@@ -204,13 +190,6 @@ namespace kl::test
     {
         // A column of ones sums each output feature across the batch.
         return HipblasLtMatmul(grad_output, HIPBLAS_OP_N, ones, HIPBLAS_OP_N, grad_bias);
-    }
-
-    inline Tensor makeOnesRocmFloat32(std::size_t size)
-    {
-        Tensor ones(Shape{size}, DType::Float32, Device::cpu());
-        std::fill_n(static_cast<float *>(ones.data()), size, 1.0F);
-        return ones.to(Device::rocm());
     }
 
 }

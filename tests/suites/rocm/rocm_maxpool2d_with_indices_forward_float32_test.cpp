@@ -8,7 +8,7 @@
 #include "common/tensor_factory.hpp"
 #include "common/test_options.hpp"
 
-#include "suites/rocm/vendor/miopen_maxpool2d.hiph"
+#include "suites/rocm/vendor/miopen_pooling.hiph"
 
 #include <cnn/options/pooling2d_options.hpp>
 
@@ -293,8 +293,9 @@ namespace
             pooling_options);
 
         const auto expected =
-            kl::test::miopenMaxPool2dForwardFloat32(
+            kl::test::miopenPool2dForwardFloat32(
                 input,
+                miopenPoolingMax,
                 kernel_height,
                 kernel_width,
                 padding_height,
@@ -399,6 +400,7 @@ namespace
             miopen_output);
 
         kl::test::MiopenPoolingDescriptor miopen_pooling_descriptor(
+            miopenPoolingMax,
             kernel_height,
             kernel_width,
             padding_height,
@@ -429,7 +431,7 @@ namespace
             "MIOpen Value Only",
             [&]()
             {
-                kl::test::miopenMaxPool2dForwardFloat32(
+                kl::test::miopenPool2dForwardFloat32(
                     miopen_handle,
                     input_descriptor,
                     miopen_output_descriptor,

@@ -31,6 +31,11 @@ ROCM_VENDOR_HEADERS = glob(["suites/rocm/vendor/**/*.hiph"])
 
 TEST_HEADERS = glob(["common/**/*.hpp", "options/**/*.hpp"])
 
+GPU_RANDOM_HEADERS = [
+    "common/scale_random_tensor.hpp",
+    "common/vendor_resource.hpp",
+]
+
 cc_library(
     name = "cpu_test_support",
     hdrs = TEST_HEADERS,
@@ -46,7 +51,7 @@ cc_library(
 cuda_library(
     name = "cuda_vendor_objects",
     srcs = glob(["suites/cuda/vendor/**/*.cu"]),
-    hdrs = CUDA_VENDOR_HEADERS,
+    hdrs = CUDA_VENDOR_HEADERS + GPU_RANDOM_HEADERS,
     includes = ["."],
     testonly = True,
     deps = ["//:kerneloom_lib", "@cuda//:curand"],
@@ -71,7 +76,7 @@ cc_library(
 hip_static_library(
     name = "rocm_vendor_objects",
     srcs = glob(["suites/rocm/vendor/**/*.hip"]),
-    hdrs = ROCM_VENDOR_HEADERS + ["//:rocm_headers"],
+    hdrs = ROCM_VENDOR_HEADERS + GPU_RANDOM_HEADERS + ["//:rocm_headers"],
     includes = ["include", "tests"],
     testonly = True,
     target_compatible_with = ROCM_ONLY,

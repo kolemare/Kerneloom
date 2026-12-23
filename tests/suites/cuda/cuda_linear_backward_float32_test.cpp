@@ -387,8 +387,7 @@ namespace
             kl::Device::cuda());
 
         const auto ones =
-            kl::test::makeOnesCudaFloat32(
-                shape.batch_size);
+            kl::test::makeOnesFloat32(shape.batch_size, kl::Device::cuda());
 
         kl::test::CublasHandle cublas_handle;
 

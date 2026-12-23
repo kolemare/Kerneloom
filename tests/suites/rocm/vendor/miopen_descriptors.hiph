@@ -1,0 +1,92 @@
+#ifndef KL_TEST_MIOPEN_DESCRIPTORS_HPP
+#define KL_TEST_MIOPEN_DESCRIPTORS_HPP
+
+#ifdef KL_ENABLE_ROCM
+
+#include "suites/rocm/vendor/miopen_handle.hiph"
+
+#include <core/tensor.hpp>
+
+#include <cstddef>
+#include <stdexcept>
+
+namespace kl::test
+{
+
+    class MiopenTensorDescriptor
+    {
+    public:
+        explicit MiopenTensorDescriptor(const Tensor &tensor)
+        {
+            const auto &shape = tensor.shape();
+            if (shape.rank() != 4)
+            {
+                throw std::runtime_error("MIOpen tensor descriptor expects rank-4 tensor");
+            }
+            if (tensor.dtype() != DType::Float32)
+            {
+                throw std::runtime_error("MIOpen tensor descriptor expects Float32 tensor");
+            }
+
+            descriptor_ = makeVendorResource<miopenTensorDescriptor_t, miopenDestroyTensorDescriptor>(
+                miopenCreateTensorDescriptor, check_miopen, "Failed to create MIOpen tensor descriptor");
+            check_miopen(
+                miopenSet4dTensorDescriptor(
+                    descriptor_.get(), miopenFloat,
+                    static_cast<int>(shape[0]), static_cast<int>(shape[1]),
+                    static_cast<int>(shape[2]), static_cast<int>(shape[3])),
+                "Failed to set MIOpen tensor descriptor");
+        }
+
+        MiopenTensorDescriptor(const MiopenTensorDescriptor &) = delete;
+        MiopenTensorDescriptor &operator=(const MiopenTensorDescriptor &) = delete;
+
+        [[nodiscard]] miopenTensorDescriptor_t get() const
+        {
+            return descriptor_.get();
+        }
+
+    private:
+        VendorResource<miopenTensorDescriptor_t, miopenDestroyTensorDescriptor> descriptor_;
+    };
+
+    class MiopenPoolingDescriptor
+    {
+    public:
+        MiopenPoolingDescriptor(
+            miopenPoolingMode_t mode,
+            std::size_t kernel_height,
+            std::size_t kernel_width,
+            std::size_t padding_height,
+            std::size_t padding_width,
+            std::size_t stride_height,
+            std::size_t stride_width)
+            : descriptor_(makeVendorResource<miopenPoolingDescriptor_t, miopenDestroyPoolingDescriptor>(
+                  miopenCreatePoolingDescriptor, check_miopen, "Failed to create MIOpen pooling descriptor"))
+        {
+            check_miopen(
+                miopenSet2dPoolingDescriptor(
+                    descriptor_.get(), mode,
+                    static_cast<int>(kernel_height), static_cast<int>(kernel_width),
+                    static_cast<int>(padding_height), static_cast<int>(padding_width),
+                    static_cast<int>(stride_height), static_cast<int>(stride_width)),
+                "Failed to set MIOpen pooling descriptor");
+        }
+
+        MiopenPoolingDescriptor(const MiopenPoolingDescriptor &) = delete;
+        MiopenPoolingDescriptor &operator=(const MiopenPoolingDescriptor &) = delete;
+
+        [[nodiscard]] miopenPoolingDescriptor_t get() const
+        {
+            return descriptor_.get();
+        }
+
+    private:
+        VendorResource<miopenPoolingDescriptor_t, miopenDestroyPoolingDescriptor> descriptor_;
+    };
+
+}
+
+#endif // KL_ENABLE_ROCM
+
+#endif // KL_TEST_MIOPEN_DESCRIPTORS_HPP

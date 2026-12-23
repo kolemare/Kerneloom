@@ -9,6 +9,9 @@
 #include <hip/hip_runtime.h>
 #include <hiprand/hiprand.h>
 
+#include "common/scale_random_tensor.hpp"
+#include "common/vendor_resource.hpp"
+
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -43,27 +46,6 @@ namespace kl::test
             }
         }
 
-        __global__ void scale_random_rocm_float32_kernel(
-            float *__restrict__ data,
-            const std::size_t size,
-            const float min_value,
-            const float range)
-        {
-            const std::size_t index =
-                static_cast<std::size_t>(blockIdx.x) *
-                    blockDim.x +
-                threadIdx.x;
-
-            if (index >= size)
-            {
-                return;
-            }
-
-            data[index] =
-                min_value +
-                data[index] * range;
-        }
-
         void scaleRandomRocmFloat32(
             Tensor &tensor,
             const double min_value,
@@ -84,7 +66,7 @@ namespace kl::test
                     block_size));
 
             hipLaunchKernelGGL(
-                scale_random_rocm_float32_kernel,
+                detail::scaleRandomFloat32Kernel,
                 grid,
                 block,
                 0,
@@ -99,51 +81,6 @@ namespace kl::test
                 "ROCm random tensor scale kernel launch failed");
         }
 
-        class HiprandGenerator
-        {
-
-        public:
-            explicit HiprandGenerator(
-                const unsigned long long seed)
-            {
-                check_hiprand(
-                    hiprandCreateGenerator(
-                        &generator_,
-                        HIPRAND_RNG_PSEUDO_DEFAULT),
-                    "hipRAND generator creation failed");
-
-                check_hiprand(
-                    hiprandSetPseudoRandomGeneratorSeed(
-                        generator_,
-                        seed),
-                    "hipRAND seed setup failed");
-            }
-
-            ~HiprandGenerator()
-            {
-                if (generator_ != nullptr)
-                {
-                    hiprandDestroyGenerator(
-                        generator_);
-                }
-            }
-
-            HiprandGenerator(
-                const HiprandGenerator &) = delete;
-
-            HiprandGenerator &operator=(
-                const HiprandGenerator &) = delete;
-
-            hiprandGenerator_t get() const
-            {
-                return generator_;
-            }
-
-        private:
-            hiprandGenerator_t generator_ =
-                nullptr;
-        };
-
     }
 
     Tensor makeRandomRocmTensorFloat32(
@@ -157,8 +94,11 @@ namespace kl::test
             DType::Float32,
             Device::rocm());
 
-        HiprandGenerator generator(
-            static_cast<unsigned long long>(seed));
+        const auto generator = makeVendorResource<hiprandGenerator_t, hiprandDestroyGenerator>(
+            hiprandCreateGenerator, check_hiprand, "hipRAND generator creation failed", HIPRAND_RNG_PSEUDO_DEFAULT);
+        check_hiprand(
+            hiprandSetPseudoRandomGeneratorSeed(generator.get(), static_cast<unsigned long long>(seed)),
+            "hipRAND seed setup failed");
 
         check_hiprand(
             hiprandGenerateUniform(

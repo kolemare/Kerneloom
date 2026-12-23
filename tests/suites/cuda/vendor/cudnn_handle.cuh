@@ -3,54 +3,41 @@
 
 #ifdef KL_ENABLE_CUDA
 
+#include "common/vendor_resource.hpp"
+
 #include <cudnn.h>
 
 #include <stdexcept>
+#include <string>
 
 namespace kl::test
 {
 
+    inline void check_cudnn(cudnnStatus_t status, const char *message)
+    {
+        if (status != CUDNN_STATUS_SUCCESS)
+        {
+            throw std::runtime_error(std::string(message) + " (" + cudnnGetErrorString(status) + ")");
+        }
+    }
+
     class CudnnHandle
     {
     public:
-        CudnnHandle()
-        {
-            const cudnnStatus_t status =
-                cudnnCreate(&handle_);
-
-            if (status != CUDNN_STATUS_SUCCESS)
-            {
-                throw std::runtime_error(
-                    "Failed to create cuDNN handle");
-            }
-        }
-
-        ~CudnnHandle()
-        {
-            if (handle_ != nullptr)
-            {
-                (void)cudnnDestroy(handle_);
-            }
-        }
-
+        CudnnHandle() = default;
         CudnnHandle(const CudnnHandle &) = delete;
 
-        CudnnHandle &operator=(
-            const CudnnHandle &) = delete;
-
-        CudnnHandle(CudnnHandle &&) = delete;
-
-        CudnnHandle &operator=(
-            CudnnHandle &&) = delete;
+        CudnnHandle &operator=(const CudnnHandle &) = delete;
 
         [[nodiscard]] cudnnHandle_t get() const
         {
-            return handle_;
+            return handle_.get();
         }
 
     private:
-        cudnnHandle_t handle_ =
-            nullptr;
+        VendorResource<cudnnHandle_t, cudnnDestroy> handle_ =
+            makeVendorResource<cudnnHandle_t, cudnnDestroy>(
+                cudnnCreate, check_cudnn, "Failed to create cuDNN handle");
     };
 
 }

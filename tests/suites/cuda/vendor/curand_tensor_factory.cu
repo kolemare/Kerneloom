@@ -9,6 +9,9 @@
 #include <cuda_runtime.h>
 #include <curand.h>
 
+#include "common/scale_random_tensor.hpp"
+#include "common/vendor_resource.hpp"
+
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -43,27 +46,6 @@ namespace kl::test
             }
         }
 
-        __global__ void scale_random_cuda_float32_kernel(
-            float *__restrict__ data,
-            const std::size_t size,
-            const float min_value,
-            const float range)
-        {
-            const std::size_t index =
-                static_cast<std::size_t>(blockIdx.x) *
-                    blockDim.x +
-                threadIdx.x;
-
-            if (index >= size)
-            {
-                return;
-            }
-
-            data[index] =
-                min_value +
-                data[index] * range;
-        }
-
         void scaleRandomCudaFloat32(
             Tensor &tensor,
             const double min_value,
@@ -83,7 +65,7 @@ namespace kl::test
                     (size + block_size - 1) /
                     block_size));
 
-            scale_random_cuda_float32_kernel<<<grid, block>>>(
+            detail::scaleRandomFloat32Kernel<<<grid, block>>>(
                 static_cast<float *>(tensor.data()),
                 size,
                 static_cast<float>(min_value),
@@ -93,51 +75,6 @@ namespace kl::test
                 cudaGetLastError(),
                 "CUDA random tensor scale kernel launch failed");
         }
-
-        class CurandGenerator
-        {
-
-        public:
-            explicit CurandGenerator(
-                const unsigned long long seed)
-            {
-                check_curand(
-                    curandCreateGenerator(
-                        &generator_,
-                        CURAND_RNG_PSEUDO_DEFAULT),
-                    "cuRAND generator creation failed");
-
-                check_curand(
-                    curandSetPseudoRandomGeneratorSeed(
-                        generator_,
-                        seed),
-                    "cuRAND seed setup failed");
-            }
-
-            ~CurandGenerator()
-            {
-                if (generator_ != nullptr)
-                {
-                    curandDestroyGenerator(
-                        generator_);
-                }
-            }
-
-            CurandGenerator(
-                const CurandGenerator &) = delete;
-
-            CurandGenerator &operator=(
-                const CurandGenerator &) = delete;
-
-            curandGenerator_t get() const
-            {
-                return generator_;
-            }
-
-        private:
-            curandGenerator_t generator_ =
-                nullptr;
-        };
 
     }
 
@@ -152,8 +89,11 @@ namespace kl::test
             DType::Float32,
             Device::cuda());
 
-        CurandGenerator generator(
-            static_cast<unsigned long long>(seed));
+        const auto generator = makeVendorResource<curandGenerator_t, curandDestroyGenerator>(
+            curandCreateGenerator, check_curand, "cuRAND generator creation failed", CURAND_RNG_PSEUDO_DEFAULT);
+        check_curand(
+            curandSetPseudoRandomGeneratorSeed(generator.get(), static_cast<unsigned long long>(seed)),
+            "cuRAND seed setup failed");
 
         check_curand(
             curandGenerateUniform(

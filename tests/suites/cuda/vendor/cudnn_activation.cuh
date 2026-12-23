@@ -3,13 +3,11 @@
 
 #ifdef KL_ENABLE_CUDA
 
-#include "suites/cuda/vendor/cudnn_maxpool2d.cuh"
+#include "suites/cuda/vendor/cudnn_descriptors.cuh"
 
 #include <core/tensor.hpp>
 
 #include <cudnn.h>
-
-#include <stdexcept>
 
 namespace kl::test
 {
@@ -17,62 +15,25 @@ namespace kl::test
     class CudnnActivationDescriptor
     {
     public:
-        explicit CudnnActivationDescriptor(
-            cudnnActivationMode_t mode)
+        explicit CudnnActivationDescriptor(cudnnActivationMode_t mode)
+            : descriptor_(makeVendorResource<cudnnActivationDescriptor_t, cudnnDestroyActivationDescriptor>(
+                  cudnnCreateActivationDescriptor, check_cudnn, "Failed to create cuDNN activation descriptor"))
         {
-            const cudnnStatus_t create_status =
-                cudnnCreateActivationDescriptor(
-                    &descriptor_);
-
-            if (create_status != CUDNN_STATUS_SUCCESS)
-            {
-                throw std::runtime_error(
-                    "Failed to create cuDNN activation descriptor");
-            }
-
-            const cudnnStatus_t set_status =
-                cudnnSetActivationDescriptor(
-                    descriptor_,
-                    mode,
-                    CUDNN_PROPAGATE_NAN,
-                    0.0);
-
-            if (set_status != CUDNN_STATUS_SUCCESS)
-            {
-                throw std::runtime_error(
-                    "Failed to set cuDNN activation descriptor");
-            }
+            check_cudnn(
+                cudnnSetActivationDescriptor(descriptor_.get(), mode, CUDNN_PROPAGATE_NAN, 0.0),
+                "Failed to set cuDNN activation descriptor");
         }
 
-        ~CudnnActivationDescriptor()
-        {
-            if (descriptor_ != nullptr)
-            {
-                (void)cudnnDestroyActivationDescriptor(
-                    descriptor_);
-            }
-        }
-
-        CudnnActivationDescriptor(
-            const CudnnActivationDescriptor &) = delete;
-
-        CudnnActivationDescriptor &operator=(
-            const CudnnActivationDescriptor &) = delete;
-
-        CudnnActivationDescriptor(
-            CudnnActivationDescriptor &&) = delete;
-
-        CudnnActivationDescriptor &operator=(
-            CudnnActivationDescriptor &&) = delete;
+        CudnnActivationDescriptor(const CudnnActivationDescriptor &) = delete;
+        CudnnActivationDescriptor &operator=(const CudnnActivationDescriptor &) = delete;
 
         [[nodiscard]] cudnnActivationDescriptor_t get() const
         {
-            return descriptor_;
+            return descriptor_.get();
         }
 
     private:
-        cudnnActivationDescriptor_t descriptor_ =
-            nullptr;
+        VendorResource<cudnnActivationDescriptor_t, cudnnDestroyActivationDescriptor> descriptor_;
     };
 
     inline void cudnnActivationForwardFloat32(
@@ -89,7 +50,7 @@ namespace kl::test
         const float beta =
             0.0F;
 
-        const cudnnStatus_t status =
+        check_cudnn(
             cudnnActivationForward(
                 handle.get(),
                 activation_descriptor.get(),
@@ -98,13 +59,8 @@ namespace kl::test
                 input.data(),
                 &beta,
                 output_descriptor.get(),
-                output.data());
-
-        if (status != CUDNN_STATUS_SUCCESS)
-        {
-            throw std::runtime_error(
-                "cuDNN activation forward failed");
-        }
+                output.data()),
+            "cuDNN activation forward failed");
     }
 
     inline void cudnnActivationForwardFloat32(
@@ -167,7 +123,7 @@ namespace kl::test
         const float beta =
             0.0F;
 
-        const cudnnStatus_t status =
+        check_cudnn(
             cudnnSoftmaxForward(
                 handle.get(),
                 CUDNN_SOFTMAX_ACCURATE,
@@ -177,13 +133,8 @@ namespace kl::test
                 input.data(),
                 &beta,
                 output_descriptor.get(),
-                output.data());
-
-        if (status != CUDNN_STATUS_SUCCESS)
-        {
-            throw std::runtime_error(
-                "cuDNN softmax forward failed");
-        }
+                output.data()),
+            "cuDNN softmax forward failed");
     }
 
     inline void cudnnSoftmaxForwardFloat32(

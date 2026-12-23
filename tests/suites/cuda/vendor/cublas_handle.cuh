@@ -3,6 +3,8 @@
 
 #ifdef KL_ENABLE_CUDA
 
+#include "common/vendor_resource.hpp"
+
 #include <cublas_v2.h>
 
 #include <stdexcept>
@@ -10,35 +12,30 @@
 namespace kl::test
 {
 
+    inline void check_cublas(cublasStatus_t status, const char *message)
+    {
+        if (status != CUBLAS_STATUS_SUCCESS)
+        {
+            throw std::runtime_error(message);
+        }
+    }
+
     class CublasHandle
     {
     public:
-        CublasHandle()
-        {
-            if (cublasCreate(&handle_) != CUBLAS_STATUS_SUCCESS)
-            {
-                throw std::runtime_error("Failed to create cuBLAS handle");
-            }
-        }
-
-        ~CublasHandle()
-        {
-            if (handle_ != nullptr)
-            {
-                cublasDestroy(handle_);
-            }
-        }
-
+        CublasHandle() = default;
         CublasHandle(const CublasHandle &) = delete;
         CublasHandle &operator=(const CublasHandle &) = delete;
 
         [[nodiscard]] cublasHandle_t get() const
         {
-            return handle_;
+            return handle_.get();
         }
 
     private:
-        cublasHandle_t handle_ = nullptr;
+        VendorResource<cublasHandle_t, cublasDestroy> handle_ =
+            makeVendorResource<cublasHandle_t, cublasDestroy>(
+                cublasCreate, check_cublas, "Failed to create cuBLAS handle");
     };
 
 }

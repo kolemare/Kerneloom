@@ -8,7 +8,7 @@
 #include "common/tensor_factory.hpp"
 #include "common/test_options.hpp"
 
-#include "suites/rocm/vendor/miopen_avgpool2d.hiph"
+#include "suites/rocm/vendor/miopen_pooling.hiph"
 
 #include <cnn/options/pooling2d_options.hpp>
 
@@ -108,8 +108,9 @@ namespace
             pooling_options);
 
         const auto expected =
-            kl::test::miopenAvgPool2dForwardFloat32(
+            kl::test::miopenPool2dForwardFloat32(
                 input,
+                miopenPoolingAverage,
                 kernel_height,
                 kernel_width,
                 padding_height,
@@ -186,7 +187,8 @@ namespace
         kl::test::MiopenTensorDescriptor miopen_output_descriptor(
             miopen_output);
 
-        kl::test::MiopenAveragePoolingDescriptor miopen_pooling_descriptor(
+        kl::test::MiopenPoolingDescriptor miopen_pooling_descriptor(
+            miopenPoolingAverage,
             kernel_height,
             kernel_width,
             padding_height,
@@ -216,7 +218,7 @@ namespace
             "MIOpen",
             [&]()
             {
-                kl::test::miopenAvgPool2dForwardFloat32(
+                kl::test::miopenPool2dForwardFloat32(
                     miopen_handle,
                     input_descriptor,
                     miopen_output_descriptor,

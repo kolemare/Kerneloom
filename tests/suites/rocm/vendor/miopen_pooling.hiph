@@ -1,0 +1,58 @@
+#ifndef KL_TEST_MIOPEN_POOLING_HPP
+#define KL_TEST_MIOPEN_POOLING_HPP
+
+#ifdef KL_ENABLE_ROCM
+
+#include "common/pooling_shape.hpp"
+#include "suites/rocm/vendor/miopen_descriptors.hiph"
+
+namespace kl::test
+{
+
+    inline void miopenPool2dForwardFloat32(
+        MiopenHandle &handle,
+        const MiopenTensorDescriptor &input_descriptor,
+        const MiopenTensorDescriptor &output_descriptor,
+        const MiopenPoolingDescriptor &pooling_descriptor,
+        const Tensor &input,
+        Tensor &output)
+    {
+        constexpr float alpha = 1.0F;
+        constexpr float beta = 0.0F;
+        check_miopen(
+            miopenPoolingForward(
+                handle.get(), pooling_descriptor.get(), &alpha,
+                input_descriptor.get(), input.data(), &beta,
+                output_descriptor.get(), output.data(), false, nullptr, 0),
+            "MIOpen pooling forward failed");
+    }
+
+    inline Tensor miopenPool2dForwardFloat32(
+        const Tensor &input,
+        miopenPoolingMode_t mode,
+        std::size_t kernel_height,
+        std::size_t kernel_width,
+        std::size_t padding_height,
+        std::size_t padding_width,
+        std::size_t stride_height,
+        std::size_t stride_width)
+    {
+        Tensor output(
+            pooling2dOutputShape(input.shape(), kernel_height, kernel_width,
+                padding_height, padding_width, stride_height, stride_width),
+            DType::Float32, Device::rocm());
+
+        MiopenHandle handle;
+        const MiopenTensorDescriptor input_descriptor(input);
+        const MiopenTensorDescriptor output_descriptor(output);
+        const MiopenPoolingDescriptor pooling_descriptor(
+            mode, kernel_height, kernel_width, padding_height, padding_width, stride_height, stride_width);
+        miopenPool2dForwardFloat32(handle, input_descriptor, output_descriptor, pooling_descriptor, input, output);
+        return output;
+    }
+
+}
+
+#endif // KL_ENABLE_ROCM
+
+#endif // KL_TEST_MIOPEN_POOLING_HPP

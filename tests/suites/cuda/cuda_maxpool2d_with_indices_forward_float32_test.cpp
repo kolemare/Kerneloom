@@ -8,7 +8,7 @@
 #include "common/tensor_factory.hpp"
 #include "common/test_options.hpp"
 
-#include "suites/cuda/vendor/cudnn_maxpool2d.cuh"
+#include "suites/cuda/vendor/cudnn_pooling.cuh"
 
 #include <cnn/options/pooling2d_options.hpp>
 
@@ -290,8 +290,9 @@ namespace
             pooling_options);
 
         const auto expected =
-            kl::test::cudnnMaxPool2dForwardFloat32(
+            kl::test::cudnnPool2dForwardFloat32(
                 input,
+                CUDNN_POOLING_MAX,
                 kernel_height,
                 kernel_width,
                 padding_height,
@@ -396,6 +397,7 @@ namespace
             cudnn_output);
 
         kl::test::CudnnPoolingDescriptor cudnn_pooling_descriptor(
+            CUDNN_POOLING_MAX,
             kernel_height,
             kernel_width,
             padding_height,
@@ -426,7 +428,7 @@ namespace
             "cuDNN Value Only",
             [&]()
             {
-                kl::test::cudnnMaxPool2dForwardFloat32(
+                kl::test::cudnnPool2dForwardFloat32(
                     cudnn_handle,
                     input_descriptor,
                     cudnn_output_descriptor,

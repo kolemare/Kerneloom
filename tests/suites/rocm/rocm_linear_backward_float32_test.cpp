@@ -166,7 +166,7 @@ namespace
             grad_output,
             actual_grad_bias);
 
-        const auto ones = kl::test::makeOnesRocmFloat32(shape.batch_size);
+        const auto ones = kl::test::makeOnesFloat32(shape.batch_size, kl::Device::rocm());
         kl::Tensor expected_grad_bias(
             actual_grad_bias.shape(), actual_grad_bias.dtype(), actual_grad_bias.device());
         auto reference = kl::test::prepareHipblasLtLinearGradBiasFloat32(grad_output, ones, expected_grad_bias);
@@ -383,8 +383,7 @@ namespace
             kl::Device::rocm());
 
         const auto ones =
-            kl::test::makeOnesRocmFloat32(
-                shape.batch_size);
+            kl::test::makeOnesFloat32(shape.batch_size, kl::Device::rocm());
 
         auto reference = kl::test::prepareHipblasLtLinearGradBiasFloat32(
             grad_output, ones, hipblaslt_grad_bias);
