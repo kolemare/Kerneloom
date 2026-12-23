@@ -56,12 +56,12 @@ if(KL_ENABLE_CUDA)
 endif()
 
 if(KL_ENABLE_ROCM)
-    find_package(rocblas REQUIRED)
+    find_package(hipblaslt CONFIG REQUIRED)
     find_package(miopen REQUIRED)
     find_package(hiprand REQUIRED)
 
     kl_add_backend_tests(rocm hip
-        roc::rocblas
+        roc::hipblaslt
         MIOpen
         hiprand
     )

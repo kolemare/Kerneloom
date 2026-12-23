@@ -10,7 +10,9 @@ Use a C++20 toolchain. CMake builds require CMake 3.21 or newer. Install Python 
 | --- | --- | --- |
 | CPU | C++20 toolchain | oneDNN 3 development package (`libdnnl-dev` on Ubuntu) |
 | CUDA | CUDA Toolkit | cuDNN and the CUDA Toolkit's cuBLAS and cuRAND |
-| ROCm | ROCm HIP SDK | rocBLAS, MIOpen, and hipRAND |
+| ROCm | ROCm HIP SDK | hipBLASLt, MIOpen, and hipRAND |
+
+On Ubuntu 26.04, install the hipBLASLt development package with `sudo apt install libhipblaslt-dev`. If hipBLASLt is installed in a separate SDK, set `hipblaslt_DIR` to the directory containing `hipblaslt-config.cmake` before running the CMake or Invoke build.
 
 Run the commands from the repository root with one backend per build. The CMake GPU examples use CUDA architecture `120` and ROCm architecture `gfx1200`. Adjust these values for your GPU.
 
@@ -86,6 +88,8 @@ Let `Training::fit` or `Inference::run` start a fresh loader so the model warms 
 | ROCm | `invoke build --rocm-tests` | `bazel test --config=rocm //tests:rocm_tests` |
 
 Run `invoke test` after building tests with Invoke. It runs the combined GoogleTest executable for the selected build. CPU test builds enable oneDNN. Add `--onednn` to an Invoke GPU test build, or `--config=onednn` to a Bazel GPU build of `//tests:kerneloom_tests`, to include the CPU reference suites in the combined executable.
+
+The ROCm Float32 linear tests use hipBLASLt for their reference results and benchmarks. The forward bias is fused into matmul, and the bias-gradient reference sums over the batch with a one-column matmul.
 
 ### CMake directly
 

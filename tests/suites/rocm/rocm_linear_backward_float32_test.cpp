@@ -10,7 +10,7 @@
 
 #include "options/linear_backward_options.hpp"
 
-#include "suites/rocm/vendor/rocblas_linear_backward.hiph"
+#include "suites/rocm/vendor/hipblaslt_linear.hiph"
 
 #include <core/device.hpp>
 #include <core/dtype.hpp>
@@ -71,10 +71,10 @@ namespace
             grad_output,
             actual_grad_input);
 
-        const auto expected_grad_input =
-            kl::test::rocblasLinearBackwardGradInputFloat32(
-                weights,
-                grad_output);
+        kl::Tensor expected_grad_input(
+            actual_grad_input.shape(), actual_grad_input.dtype(), actual_grad_input.device());
+        auto reference = kl::test::prepareHipblasLtLinearGradInputFloat32(weights, grad_output, expected_grad_input);
+        reference.run();
 
         EXPECT_TRUE(kl::test::tensorCompare(
             expected_grad_input,
@@ -125,10 +125,10 @@ namespace
             grad_output,
             actual_grad_weights);
 
-        const auto expected_grad_weights =
-            kl::test::rocblasLinearBackwardGradWeightsFloat32(
-                input,
-                grad_output);
+        kl::Tensor expected_grad_weights(
+            actual_grad_weights.shape(), actual_grad_weights.dtype(), actual_grad_weights.device());
+        auto reference = kl::test::prepareHipblasLtLinearGradWeightsFloat32(input, grad_output, expected_grad_weights);
+        reference.run();
 
         EXPECT_TRUE(kl::test::tensorCompare(
             expected_grad_weights,
@@ -166,9 +166,11 @@ namespace
             grad_output,
             actual_grad_bias);
 
-        const auto expected_grad_bias =
-            kl::test::rocblasLinearBackwardGradBiasFloat32(
-                grad_output);
+        const auto ones = kl::test::makeOnesRocmFloat32(shape.batch_size);
+        kl::Tensor expected_grad_bias(
+            actual_grad_bias.shape(), actual_grad_bias.dtype(), actual_grad_bias.device());
+        auto reference = kl::test::prepareHipblasLtLinearGradBiasFloat32(grad_output, ones, expected_grad_bias);
+        reference.run();
 
         EXPECT_TRUE(kl::test::tensorCompare(
             expected_grad_bias,
@@ -210,14 +212,15 @@ namespace
             kl::DType::Float32,
             kl::Device::rocm());
 
-        kl::Tensor rocblas_grad_input(
+        kl::Tensor hipblaslt_grad_input(
             kl::Shape{
                 shape.batch_size,
                 shape.input_features},
             kl::DType::Float32,
             kl::Device::rocm());
 
-        kl::test::RocblasHandle rocblas_handle;
+        auto reference = kl::test::prepareHipblasLtLinearGradInputFloat32(
+            weights, grad_output, hipblaslt_grad_input);
 
         const double kerneloom_ms =
             kl::test::benchmarkGpu(
@@ -234,24 +237,20 @@ namespace
                         kerneloom_grad_input);
                 });
 
-        const double rocblas_ms =
+        const double hipblaslt_ms =
             kl::test::benchmarkGpu(
                 kl::Device::rocm(),
                 options::warmup_iterations,
                 options::measured_iterations,
                 kl::test::options::benchmark::print_each_iteration,
-                "rocBLAS",
+                "hipBLASLt",
                 [&]()
                 {
-                    kl::test::rocblasLinearBackwardGradInputFloat32(
-                        rocblas_handle,
-                        weights,
-                        grad_output,
-                        rocblas_grad_input);
+                    reference.run();
                 });
 
         EXPECT_TRUE(kl::test::tensorCompare(
-            rocblas_grad_input,
+            hipblaslt_grad_input,
             kerneloom_grad_input,
             options::float32_absolute_tolerance,
             options::float32_relative_tolerance,
@@ -265,8 +264,8 @@ namespace
             benchmark_name.c_str(),
             "Kerneloom ROCm",
             kerneloom_ms,
-            "rocBLAS",
-            rocblas_ms);
+            "hipBLASLt",
+            hipblaslt_ms);
     }
 
     void runGradWeightsBenchmark(
@@ -301,14 +300,15 @@ namespace
             kl::DType::Float32,
             kl::Device::rocm());
 
-        kl::Tensor rocblas_grad_weights(
+        kl::Tensor hipblaslt_grad_weights(
             kl::Shape{
                 shape.output_features,
                 shape.input_features},
             kl::DType::Float32,
             kl::Device::rocm());
 
-        kl::test::RocblasHandle rocblas_handle;
+        auto reference = kl::test::prepareHipblasLtLinearGradWeightsFloat32(
+            input, grad_output, hipblaslt_grad_weights);
 
         const double kerneloom_ms =
             kl::test::benchmarkGpu(
@@ -325,24 +325,20 @@ namespace
                         kerneloom_grad_weights);
                 });
 
-        const double rocblas_ms =
+        const double hipblaslt_ms =
             kl::test::benchmarkGpu(
                 kl::Device::rocm(),
                 options::warmup_iterations,
                 options::measured_iterations,
                 kl::test::options::benchmark::print_each_iteration,
-                "rocBLAS",
+                "hipBLASLt",
                 [&]()
                 {
-                    kl::test::rocblasLinearBackwardGradWeightsFloat32(
-                        rocblas_handle,
-                        input,
-                        grad_output,
-                        rocblas_grad_weights);
+                    reference.run();
                 });
 
         EXPECT_TRUE(kl::test::tensorCompare(
-            rocblas_grad_weights,
+            hipblaslt_grad_weights,
             kerneloom_grad_weights,
             options::float32_absolute_tolerance,
             options::float32_relative_tolerance,
@@ -356,8 +352,8 @@ namespace
             benchmark_name.c_str(),
             "Kerneloom ROCm",
             kerneloom_ms,
-            "rocBLAS",
-            rocblas_ms);
+            "hipBLASLt",
+            hipblaslt_ms);
     }
 
     void runGradBiasBenchmark(
@@ -380,7 +376,7 @@ namespace
             kl::DType::Float32,
             kl::Device::rocm());
 
-        kl::Tensor rocblas_grad_bias(
+        kl::Tensor hipblaslt_grad_bias(
             kl::Shape{
                 shape.output_features},
             kl::DType::Float32,
@@ -390,7 +386,8 @@ namespace
             kl::test::makeOnesRocmFloat32(
                 shape.batch_size);
 
-        kl::test::RocblasHandle rocblas_handle;
+        auto reference = kl::test::prepareHipblasLtLinearGradBiasFloat32(
+            grad_output, ones, hipblaslt_grad_bias);
 
         const double kerneloom_ms =
             kl::test::benchmarkGpu(
@@ -406,24 +403,20 @@ namespace
                         kerneloom_grad_bias);
                 });
 
-        const double rocblas_ms =
+        const double hipblaslt_ms =
             kl::test::benchmarkGpu(
                 kl::Device::rocm(),
                 options::warmup_iterations,
                 options::measured_iterations,
                 kl::test::options::benchmark::print_each_iteration,
-                "rocBLAS",
+                "hipBLASLt",
                 [&]()
                 {
-                    kl::test::rocblasLinearBackwardGradBiasFloat32(
-                        rocblas_handle,
-                        grad_output,
-                        ones,
-                        rocblas_grad_bias);
+                    reference.run();
                 });
 
         EXPECT_TRUE(kl::test::tensorCompare(
-            rocblas_grad_bias,
+            hipblaslt_grad_bias,
             kerneloom_grad_bias,
             options::float32_absolute_tolerance,
             options::float32_relative_tolerance,
@@ -437,13 +430,13 @@ namespace
             benchmark_name.c_str(),
             "Kerneloom ROCm",
             kerneloom_ms,
-            "rocBLAS",
-            rocblas_ms);
+            "hipBLASLt",
+            hipblaslt_ms);
     }
 
 }
 
-TEST(LinearBackwardRocmFloat32, GradInputMatchesRocBLAS)
+TEST(LinearBackwardRocmFloat32, GradInputMatchesHipBLASLt)
 {
     for (const auto &shape : options::correctness_shapes)
     {
@@ -452,7 +445,7 @@ TEST(LinearBackwardRocmFloat32, GradInputMatchesRocBLAS)
     }
 }
 
-TEST(LinearBackwardRocmFloat32, GradWeightsMatchesRocBLAS)
+TEST(LinearBackwardRocmFloat32, GradWeightsMatchesHipBLASLt)
 {
     for (const auto &shape : options::correctness_shapes)
     {
@@ -461,7 +454,7 @@ TEST(LinearBackwardRocmFloat32, GradWeightsMatchesRocBLAS)
     }
 }
 
-TEST(LinearBackwardRocmFloat32, GradBiasMatchesRocBLAS)
+TEST(LinearBackwardRocmFloat32, GradBiasMatchesHipBLASLt)
 {
     for (const auto &shape : options::grad_bias_correctness_shapes)
     {
@@ -470,7 +463,7 @@ TEST(LinearBackwardRocmFloat32, GradBiasMatchesRocBLAS)
     }
 }
 
-TEST(LinearBackwardRocmFloat32, GradInputBenchmarkAgainstRocBLAS)
+TEST(LinearBackwardRocmFloat32, GradInputBenchmarkAgainstHipBLASLt)
 {
     for (const auto &shape : options::benchmark_shapes)
     {
@@ -479,7 +472,7 @@ TEST(LinearBackwardRocmFloat32, GradInputBenchmarkAgainstRocBLAS)
     }
 }
 
-TEST(LinearBackwardRocmFloat32, GradWeightsBenchmarkAgainstRocBLAS)
+TEST(LinearBackwardRocmFloat32, GradWeightsBenchmarkAgainstHipBLASLt)
 {
     for (const auto &shape : options::benchmark_shapes)
     {
@@ -488,7 +481,7 @@ TEST(LinearBackwardRocmFloat32, GradWeightsBenchmarkAgainstRocBLAS)
     }
 }
 
-TEST(LinearBackwardRocmFloat32, GradBiasBenchmarkAgainstRocBLAS)
+TEST(LinearBackwardRocmFloat32, GradBiasBenchmarkAgainstHipBLASLt)
 {
     for (const auto &shape : options::grad_bias_benchmark_shapes)
     {

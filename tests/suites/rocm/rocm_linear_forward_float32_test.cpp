@@ -10,7 +10,7 @@
 
 #include "options/linear_forward_options.hpp"
 
-#include "suites/rocm/vendor/rocblas_linear.hiph"
+#include "suites/rocm/vendor/hipblaslt_linear.hiph"
 
 #include <core/device.hpp>
 #include <core/dtype.hpp>
@@ -68,10 +68,9 @@ namespace
             nullptr,
             actual);
 
-        const auto expected =
-            kl::test::rocblasLinearForwardFloat32(
-                input,
-                weights);
+        kl::Tensor expected(actual.shape(), actual.dtype(), actual.device());
+        auto reference = kl::test::prepareHipblasLtLinearForwardFloat32(input, weights, expected);
+        reference.run();
 
         EXPECT_TRUE(kl::test::tensorCompare(
             expected,
@@ -130,11 +129,9 @@ namespace
             &bias,
             actual);
 
-        const auto expected =
-            kl::test::rocblasLinearForwardFloat32(
-                input,
-                weights,
-                bias);
+        kl::Tensor expected(actual.shape(), actual.dtype(), actual.device());
+        auto reference = kl::test::prepareHipblasLtLinearForwardFloat32(input, weights, expected, &bias);
+        reference.run();
 
         EXPECT_TRUE(kl::test::tensorCompare(
             expected,
@@ -174,14 +171,14 @@ namespace
             kl::DType::Float32,
             kl::Device::rocm());
 
-        kl::Tensor rocblas_output(
+        kl::Tensor hipblaslt_output(
             kl::Shape{
                 shape.batch_size,
                 shape.output_features},
             kl::DType::Float32,
             kl::Device::rocm());
 
-        kl::test::RocblasHandle rocblas_handle;
+        auto reference = kl::test::prepareHipblasLtLinearForwardFloat32(input, weights, hipblaslt_output);
 
         const double kerneloom_ms = kl::test::benchmarkGpu(
             kl::Device::rocm(),
@@ -198,23 +195,19 @@ namespace
                     kerneloom_output);
             });
 
-        const double rocblas_ms = kl::test::benchmarkGpu(
+        const double hipblaslt_ms = kl::test::benchmarkGpu(
             kl::Device::rocm(),
             options::warmup_iterations,
             options::measured_iterations,
             kl::test::options::benchmark::print_each_iteration,
-            "rocBLAS",
+            "hipBLASLt",
             [&]()
             {
-                kl::test::rocblasLinearForwardFloat32(
-                    rocblas_handle,
-                    input,
-                    weights,
-                    rocblas_output);
+                reference.run();
             });
 
         EXPECT_TRUE(kl::test::tensorCompare(
-            rocblas_output,
+            hipblaslt_output,
             kerneloom_output,
             options::float32_absolute_tolerance,
             options::float32_relative_tolerance,
@@ -228,8 +221,8 @@ namespace
             benchmark_name.c_str(),
             "Kerneloom ROCm",
             kerneloom_ms,
-            "rocBLAS",
-            rocblas_ms);
+            "hipBLASLt",
+            hipblaslt_ms);
     }
 
     void runBenchmarkWithBias(
@@ -271,18 +264,14 @@ namespace
             kl::DType::Float32,
             kl::Device::rocm());
 
-        kl::Tensor rocblas_output(
+        kl::Tensor hipblaslt_output(
             kl::Shape{
                 shape.batch_size,
                 shape.output_features},
             kl::DType::Float32,
             kl::Device::rocm());
 
-        const auto ones =
-            kl::test::makeOnesRocmFloat32(
-                shape.batch_size);
-
-        kl::test::RocblasHandle rocblas_handle;
+        auto reference = kl::test::prepareHipblasLtLinearForwardFloat32(input, weights, hipblaslt_output, &bias);
 
         const double kerneloom_ms = kl::test::benchmarkGpu(
             kl::Device::rocm(),
@@ -299,25 +288,19 @@ namespace
                     kerneloom_output);
             });
 
-        const double rocblas_ms = kl::test::benchmarkGpu(
+        const double hipblaslt_ms = kl::test::benchmarkGpu(
             kl::Device::rocm(),
             options::warmup_iterations,
             options::measured_iterations,
             kl::test::options::benchmark::print_each_iteration,
-            "rocBLAS",
+            "hipBLASLt",
             [&]()
             {
-                kl::test::rocblasLinearForwardFloat32(
-                    rocblas_handle,
-                    input,
-                    weights,
-                    bias,
-                    ones,
-                    rocblas_output);
+                reference.run();
             });
 
         EXPECT_TRUE(kl::test::tensorCompare(
-            rocblas_output,
+            hipblaslt_output,
             kerneloom_output,
             options::float32_absolute_tolerance,
             options::float32_relative_tolerance,
@@ -331,13 +314,13 @@ namespace
             benchmark_name.c_str(),
             "Kerneloom ROCm",
             kerneloom_ms,
-            "rocBLAS",
-            rocblas_ms);
+            "hipBLASLt",
+            hipblaslt_ms);
     }
 
 }
 
-TEST(LinearForwardRocmFloat32, MatchesRocBLAS_NoBias)
+TEST(LinearForwardRocmFloat32, MatchesHipBLASLt_NoBias)
 {
     for (const auto &shape : options::correctness_shapes)
     {
@@ -346,7 +329,7 @@ TEST(LinearForwardRocmFloat32, MatchesRocBLAS_NoBias)
     }
 }
 
-TEST(LinearForwardRocmFloat32, MatchesRocBLAS_WithBias)
+TEST(LinearForwardRocmFloat32, MatchesHipBLASLt_WithBias)
 {
     for (const auto &shape : options::correctness_shapes)
     {
@@ -355,7 +338,7 @@ TEST(LinearForwardRocmFloat32, MatchesRocBLAS_WithBias)
     }
 }
 
-TEST(LinearForwardRocmFloat32, BenchmarkAgainstRocBLAS_NoBias)
+TEST(LinearForwardRocmFloat32, BenchmarkAgainstHipBLASLt_NoBias)
 {
     for (const auto &shape : options::no_bias_benchmark_shapes)
     {
@@ -364,7 +347,7 @@ TEST(LinearForwardRocmFloat32, BenchmarkAgainstRocBLAS_NoBias)
     }
 }
 
-TEST(LinearForwardRocmFloat32, BenchmarkAgainstRocBLAS_WithBias)
+TEST(LinearForwardRocmFloat32, BenchmarkAgainstHipBLASLt_WithBias)
 {
     for (const auto &shape : options::bias_benchmark_shapes)
     {

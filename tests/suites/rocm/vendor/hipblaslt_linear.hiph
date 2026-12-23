@@ -1,0 +1,220 @@
+#ifndef KL_TEST_HIPBLASLT_LINEAR_HPP
+#define KL_TEST_HIPBLASLT_LINEAR_HPP
+
+#include <core/tensor.hpp>
+
+#ifdef KL_ENABLE_ROCM
+#include <hipblaslt/hipblaslt.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <type_traits>
+
+namespace kl::test
+{
+
+    inline void checkHipblasLt(hipblasStatus_t status, const char *operation)
+    {
+        if (status != HIPBLAS_STATUS_SUCCESS)
+        {
+            throw std::runtime_error(
+                std::string(operation) + " failed with hipBLASLt status " +
+                std::to_string(static_cast<int>(status)));
+        }
+    }
+
+    template <typename Handle, auto Destroy>
+    using HipblasLtResource = std::unique_ptr<std::remove_pointer_t<Handle>, decltype(Destroy)>;
+
+    template <typename Handle, auto Destroy, typename Create, typename... Args>
+    HipblasLtResource<Handle, Destroy> makeHipblasLtResource(
+        Create create, const char *operation, Args... args)
+    {
+        Handle handle = nullptr;
+        const auto status = create(&handle, args...);
+        HipblasLtResource<Handle, Destroy> resource(handle, Destroy);
+        checkHipblasLt(status, operation);
+        return resource;
+    }
+
+    // The tensors and any bias must stay alive until the submitted work completes.
+    class HipblasLtMatmul
+    {
+    public:
+        HipblasLtMatmul(
+            const Tensor &a,
+            hipblasOperation_t op_a,
+            const Tensor &b,
+            hipblasOperation_t op_b,
+            Tensor &output,
+            const Tensor *bias = nullptr)
+            : handle_(makeHipblasLtResource<hipblasLtHandle_t, hipblasLtDestroy>(
+                  hipblasLtCreate, "hipblasLtCreate")),
+              descriptor_(makeHipblasLtResource<hipblasLtMatmulDesc_t, hipblasLtMatmulDescDestroy>(
+                  hipblasLtMatmulDescCreate, "hipblasLtMatmulDescCreate",
+                  HIPBLAS_COMPUTE_32F, HIP_R_32F)),
+              a_layout_(make_layout(a)),
+              b_layout_(make_layout(b)),
+              output_layout_(make_layout(output)),
+              a_(a.data()),
+              b_(b.data()),
+              output_(output.data())
+        {
+            const auto transpose_a = static_cast<std::int32_t>(op_a);
+            const auto transpose_b = static_cast<std::int32_t>(op_b);
+            checkHipblasLt(
+                hipblasLtMatmulDescSetAttribute(
+                    descriptor_.get(), HIPBLASLT_MATMUL_DESC_TRANSA, &transpose_a, sizeof(transpose_a)),
+                "Set hipBLASLt transpose A");
+            checkHipblasLt(
+                hipblasLtMatmulDescSetAttribute(
+                    descriptor_.get(), HIPBLASLT_MATMUL_DESC_TRANSB, &transpose_b, sizeof(transpose_b)),
+                "Set hipBLASLt transpose B");
+
+            if (bias)
+            {
+                const auto epilogue = static_cast<std::uint32_t>(HIPBLASLT_EPILOGUE_BIAS);
+                const void *bias_data = bias->data();
+                checkHipblasLt(
+                    hipblasLtMatmulDescSetAttribute(
+                        descriptor_.get(), HIPBLASLT_MATMUL_DESC_EPILOGUE, &epilogue, sizeof(epilogue)),
+                    "Set hipBLASLt bias epilogue");
+                checkHipblasLt(
+                    hipblasLtMatmulDescSetAttribute(
+                        descriptor_.get(), HIPBLASLT_MATMUL_DESC_BIAS_POINTER, &bias_data, sizeof(bias_data)),
+                    "Set hipBLASLt bias pointer");
+            }
+
+            const auto preference = makeHipblasLtResource<
+                hipblasLtMatmulPreference_t, hipblasLtMatmulPreferenceDestroy>(
+                hipblasLtMatmulPreferenceCreate, "hipblasLtMatmulPreferenceCreate");
+
+            constexpr std::uint64_t max_workspace_bytes = 32 * 1024 * 1024;
+            checkHipblasLt(
+                hipblasLtMatmulPreferenceSetAttribute(
+                    preference.get(), HIPBLASLT_MATMUL_PREF_MAX_WORKSPACE_BYTES,
+                    &max_workspace_bytes, sizeof(max_workspace_bytes)),
+                "Set hipBLASLt workspace limit");
+
+            std::array<hipblasLtMatmulHeuristicResult_t, 8> candidates{};
+            int candidate_count = 0;
+            const auto status = hipblasLtMatmulAlgoGetHeuristic(
+                handle_.get(), descriptor_.get(), a_layout_.get(), b_layout_.get(),
+                output_layout_.get(), output_layout_.get(), preference.get(),
+                static_cast<int>(candidates.size()), candidates.data(), &candidate_count);
+            if (status != HIPBLAS_STATUS_NOT_SUPPORTED)
+            {
+                checkHipblasLt(status, "hipblasLtMatmulAlgoGetHeuristic");
+                const auto end = candidates.begin() + candidate_count;
+                const auto candidate = std::find_if(candidates.begin(), end, [](const auto &result)
+                {
+                    return result.state == HIPBLAS_STATUS_SUCCESS;
+                });
+                if (candidate != end)
+                {
+                    heuristic_ = *candidate;
+                    if (heuristic_.workspaceSize != 0)
+                    {
+                        workspace_.emplace(Shape{heuristic_.workspaceSize}, DType::UInt8, output.device());
+                    }
+                    return;
+                }
+            }
+
+            const auto k = op_a == HIPBLAS_OP_N ? matrix_columns(a) : matrix_rows(a);
+            throw std::runtime_error(
+                "hipBLASLt found no Float32 matmul algorithm for m=" + std::to_string(matrix_rows(output)) +
+                ", n=" + std::to_string(matrix_columns(output)) + ", k=" + std::to_string(k) +
+                (bias ? " with bias" : ""));
+        }
+
+        void run()
+        {
+            constexpr float alpha = 1.0F;
+            constexpr float beta = 0.0F;
+            checkHipblasLt(
+                hipblasLtMatmul(
+                    handle_.get(), descriptor_.get(),
+                    &alpha, a_, a_layout_.get(), b_, b_layout_.get(),
+                    &beta, output_, output_layout_.get(), output_, output_layout_.get(),
+                    &heuristic_.algo, workspace_ ? workspace_->data() : nullptr,
+                    heuristic_.workspaceSize, nullptr),
+                "hipblasLtMatmul");
+        }
+
+    private:
+        // A row-major matrix has the same storage as its column-major transpose.
+        static std::size_t matrix_rows(const Tensor &tensor)
+        {
+            return tensor.shape()[tensor.rank() - 1];
+        }
+
+        static std::size_t matrix_columns(const Tensor &tensor)
+        {
+            return tensor.rank() == 1 ? 1 : tensor.shape()[0];
+        }
+
+        static HipblasLtResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy> make_layout(
+            const Tensor &tensor)
+        {
+            const auto rows = matrix_rows(tensor);
+            return makeHipblasLtResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy>(
+                hipblasLtMatrixLayoutCreate, "hipblasLtMatrixLayoutCreate",
+                HIP_R_32F, rows, matrix_columns(tensor), static_cast<std::int64_t>(rows));
+        }
+
+        HipblasLtResource<hipblasLtHandle_t, hipblasLtDestroy> handle_;
+        HipblasLtResource<hipblasLtMatmulDesc_t, hipblasLtMatmulDescDestroy> descriptor_;
+        HipblasLtResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy> a_layout_;
+        HipblasLtResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy> b_layout_;
+        HipblasLtResource<hipblasLtMatrixLayout_t, hipblasLtMatrixLayoutDestroy> output_layout_;
+        const void *a_;
+        const void *b_;
+        void *output_;
+        hipblasLtMatmulHeuristicResult_t heuristic_{};
+        std::optional<Tensor> workspace_;
+    };
+
+    inline HipblasLtMatmul prepareHipblasLtLinearForwardFloat32(
+        const Tensor &input, const Tensor &weights, Tensor &output, const Tensor *bias = nullptr)
+    {
+        return HipblasLtMatmul(weights, HIPBLAS_OP_T, input, HIPBLAS_OP_N, output, bias);
+    }
+
+    inline HipblasLtMatmul prepareHipblasLtLinearGradInputFloat32(
+        const Tensor &weights, const Tensor &grad_output, Tensor &grad_input)
+    {
+        return HipblasLtMatmul(weights, HIPBLAS_OP_N, grad_output, HIPBLAS_OP_N, grad_input);
+    }
+
+    inline HipblasLtMatmul prepareHipblasLtLinearGradWeightsFloat32(
+        const Tensor &input, const Tensor &grad_output, Tensor &grad_weights)
+    {
+        return HipblasLtMatmul(input, HIPBLAS_OP_N, grad_output, HIPBLAS_OP_T, grad_weights);
+    }
+
+    inline HipblasLtMatmul prepareHipblasLtLinearGradBiasFloat32(
+        const Tensor &grad_output, const Tensor &ones, Tensor &grad_bias)
+    {
+        // A column of ones sums each output feature across the batch.
+        return HipblasLtMatmul(grad_output, HIPBLAS_OP_N, ones, HIPBLAS_OP_N, grad_bias);
+    }
+
+    inline Tensor makeOnesRocmFloat32(std::size_t size)
+    {
+        Tensor ones(Shape{size}, DType::Float32, Device::cpu());
+        std::fill_n(static_cast<float *>(ones.data()), size, 1.0F);
+        return ones.to(Device::rocm());
+    }
+
+}
+
+#endif // KL_ENABLE_ROCM
+
+#endif // KL_TEST_HIPBLASLT_LINEAR_HPP

@@ -39,7 +39,7 @@ cc_library(
 
 def _rocm_impl(ctx):
     root = _sdk_root(ctx, "ROCM_PATH", ["/opt/rocm", "/usr"], "hip/hip_runtime.h")
-    for directory in ["hip", "hsa", "rocm-core", "miopen", "rocblas", "hiprand", "rocrand", "hipblas-common"]:
+    for directory in ["hip", "hsa", "rocm-core", "miopen", "hipblaslt", "hiprand", "rocrand", "hipblas-common"]:
         path = ctx.path(root + "/include/" + directory)
         if path.exists:
             ctx.symlink(path, "include/" + directory)
@@ -58,14 +58,14 @@ cc_library(
 
 cc_library(
     name = "test_libraries",
-    hdrs = glob(["include/miopen/**/*", "include/rocblas/**/*", "include/hiprand/**/*", "include/rocrand/**/*", "include/hipblas-common/**/*"], allow_empty = True),
+    hdrs = glob(["include/miopen/**/*", "include/hipblaslt/**/*", "include/hiprand/**/*", "include/rocrand/**/*", "include/hipblas-common/**/*"], allow_empty = True),
     includes = ["include"],
     linkopts = %s,
     deps = [":runtime"],
 )
 """ % (
         repr(_link_options(ctx, root, ["amdhip64"])),
-        repr(_link_options(ctx, root, ["rocblas", "MIOpen", "hiprand"])),
+        repr(_link_options(ctx, root, ["hipblaslt", "MIOpen", "hiprand"])),
     ))
 
 
