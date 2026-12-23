@@ -45,6 +45,38 @@ Run `./build/cpu/kerneloom`, `./build/cuda/kerneloom`, or `./build/rocm/kerneloo
 
 For a debug build, use `invoke build --debug`, `-DCMAKE_BUILD_TYPE=Debug` with CMake, or `--config=debug` with Bazel. Add the backend flags for the configuration you want. Use `invoke clean` to remove its build directory or `bazel clean` to clean Bazel outputs.
 
+## DataLoader usage
+
+### Training and validation
+
+Use one loader for both splits. `Training::fit(loader, epochs)` trains and then validates each epoch, reusing the workers, batch buffers, and memory budget.
+
+```cpp
+auto split = kl::split_dataset(dataset.samples(), 0.8f, 0.2f);
+kl::DataLoader loader(
+    std::move(split.train),
+    std::move(split.validation),
+    kl::ImageTransform(32, 32),
+    device);
+```
+
+Configure the model with `loader.batch_size()` and match its input dimensions, dtype, and device to the loader. See the complete [training example](tests/manual/test_training.cpp).
+
+Let `Training::fit` or `Inference::run` start a fresh loader so the model warms up before prefetch begins. For manual iteration, `next()` starts prefetch on demand and `start()` starts it explicitly. Select a split with `begin_epoch(split)`. Use `reset_epoch()` to restart the current split.
+
+### Batch lifetime and GPU streams
+
+- Use one consumer thread per loader for iteration and split changes. The loader manages its prefetch workers internally.
+- Release batches as you go and before changing splits. Each `Batch` copy retains its storage. If you hold every slot, another call to `next()` can wait indefinitely.
+- `Inference::run` waits for the default GPU stream after each callback. If a callback uses another stream, ensure the prediction is ready before reading it and finish that stream's work before returning. When calling `Inference::forward` directly, keep the batch alive until GPU work has finished and complete any use of the prediction before the next forward pass.
+- A GPU error can interrupt synchronization. Resolve the device error before reusing the loader.
+
+### Memory budgeting
+
+- For multiple loaders on the same device, pass the same `std::shared_ptr<DataLoaderMemoryBudget>` to each loader and set `expected_loader_count` to the number of loaders. The first default loader can reserve most of the allowance and leave too little for another. See the [ten-loader example](tests/manual/test_dataloader_memory_budget.cpp).
+- For automatic planning, cap `MemoryPolicy::max_host_prefetch_batches` and `MemoryPolicy::max_device_prefetch_batches`. Set the caps in `options.memory` for a default budget or in the policy passed to an explicit budget. Use `loader.memory_plan()` after startup to inspect the reservation.
+- Allow RAM for decoding at the source image resolution, even when the transform produces small tensors. With large images or limited RAM, lower `DataLoaderOptions::loader_workers` to reduce the number of simultaneous decodes.
+
 ## Build and run tests
 
 | Backend | Build with Invoke | Build and run with Bazel |
