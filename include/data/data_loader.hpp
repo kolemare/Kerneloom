@@ -18,14 +18,15 @@
 namespace kl
 {
 
+    enum class DataLoaderSplit
+    {
+        Train,
+        Validation
+    };
+
     class DataLoader
     {
     public:
-        static void set_expected_loader_count(
-            std::size_t expected_loader_count);
-
-        static std::size_t expected_loader_count();
-
         static void reset_default_budgets();
 
         DataLoader(
@@ -40,6 +41,14 @@ namespace kl
             Device device,
             DataLoaderOptions options,
             std::shared_ptr<DataLoaderMemoryBudget> memory_budget);
+
+        DataLoader(
+            std::vector<ImageSample> train_samples,
+            std::vector<ImageSample> validation_samples,
+            ImageTransform transform,
+            Device device,
+            DataLoaderOptions options = {},
+            std::shared_ptr<DataLoaderMemoryBudget> memory_budget = {});
 
         ~DataLoader();
 
@@ -56,13 +65,29 @@ namespace kl
         DataLoader &operator=(
             DataLoader &&) noexcept;
 
+        // One consumer controls the active split. Release consumed batches
+        // before switching splits so their storage can return to the pool.
+        void begin_epoch(DataLoaderSplit split);
+
         void reset_epoch();
+
+        bool has_validation_split() const;
+
+        // Reservation and prefetch start here or on the first next().
+        void start();
+
+        bool started() const;
+
+        // Builds a zero-filled batch in the configured format without starting prefetch.
+        Batch make_synthetic_batch() const;
 
         bool has_next() const;
 
         Batch next();
 
         std::size_t sample_count() const;
+
+        std::size_t batch_size() const;
 
         std::size_t batch_count() const;
 
@@ -86,6 +111,7 @@ namespace kl
 
         std::size_t available_pooled_device_batch_count() const;
 
+        // Available after the loader starts.
         const MemoryPlan &memory_plan() const;
 
     private:

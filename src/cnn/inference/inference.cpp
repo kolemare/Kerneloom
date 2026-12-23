@@ -1,4 +1,5 @@
 #include <cnn/inference/inference.hpp>
+#include <cnn/network/internal/warm_up.hpp>
 
 #include <core/synchronize.hpp>
 
@@ -48,6 +49,11 @@ namespace kl
                 std::size_t valid_sample_count)>
             &callback)
     {
+        cnn_internal::warm_up(loader, [this](Batch &batch)
+        {
+            forward(batch);
+        });
+
         while (loader.has_next())
         {
             Batch batch =

@@ -8,23 +8,21 @@
 
 #include <core/device.hpp>
 
+#include <cstddef>
 #include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <memory>
-#include <string>
 #include <vector>
 
-int main()
+int main(int argc, char *argv[])
 {
     try
     {
         const kl::Device device =
             kl::default_device();
 
-        constexpr size_t loader_count = 10;
-
-        kl::DataLoader::set_expected_loader_count(loader_count);
+        constexpr std::size_t loader_count = 10;
 
         kl::MemoryPolicy memory_policy;
 
@@ -37,8 +35,10 @@ int main()
         memory_policy.device_prefetch_vram_fraction =
             0.80f;
 
-        kl::ImageDataset dataset(
-            "/media/WDGold/Temp/HaGRIDv2");
+        kl::ImageDataset dataset("/media/marko/WDGold/Temp/HaGRIDv2");
+
+        const auto budget = std::make_shared<kl::DataLoaderMemoryBudget>(
+            device, memory_policy, loader_count);
 
         std::cout
             << "Device: "
@@ -76,16 +76,15 @@ int main()
             options.pin_host_memory =
                 true;
 
-            options.memory =
-                memory_policy;
-
             loaders.push_back(
                 std::make_unique<kl::DataLoader>(
                     dataset.samples(),
                     kl::ImageTransform(224, 224),
                     device,
-                    options));
+                    options,
+                    budget));
 
+            loaders.back()->start();
             const kl::MemoryPlan &plan =
                 loaders.back()->memory_plan();
 
@@ -100,6 +99,18 @@ int main()
                 << plan.device_prefetch_batches
                 << '\n';
         }
+
+        constexpr std::size_t mib = 1024 * 1024;
+        std::cout
+            << "Decoded cache reserved/capacity: "
+            << budget->reserved_decoded_cache_bytes() / mib << '/'
+            << budget->decoded_cache_capacity_bytes() / mib << " MiB\n"
+            << "Host storage reserved/capacity: "
+            << budget->reserved_host_storage_bytes() / mib << '/'
+            << budget->host_storage_capacity_bytes() / mib << " MiB\n"
+            << "Device storage reserved/capacity: "
+            << budget->reserved_device_storage_bytes() / mib << '/'
+            << budget->device_storage_capacity_bytes() / mib << " MiB\n";
 
         std::cout
             << "\nAll loaders created. Press ENTER to exit...\n";

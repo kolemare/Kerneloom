@@ -20,63 +20,31 @@
 #include <cstdlib>
 #include <exception>
 #include <iostream>
+#include <utility>
 
-int main()
+int main(int argc, char *argv[])
 {
     try
     {
         const kl::Device device =
             kl::default_device();
 
-        constexpr std::size_t batch_size =
-            80;
+        kl::ImageDataset dataset("/home/marko/Projects/CNN-CPP/datasets/cifar10/training_set");
 
-        kl::ImageDataset dataset(
-            "/home/marko/Projects/CNN-CPP/datasets/cifar10/training_set");
-
-        const kl::DatasetSplit split =
+        kl::DatasetSplit split =
             kl::split_dataset(
                 dataset.samples(),
                 0.8f,
-                0.1f,
-                1337);
+                0.2f);
 
-        kl::DataLoader::set_expected_loader_count(2);
-
-        kl::DataLoaderOptions train_options;
-        train_options.batch_size =
-            batch_size;
-
-        train_options.shuffle =
-            true;
-
-        train_options.drop_last =
-            true;
-
-        kl::DataLoaderOptions validation_options;
-        validation_options.batch_size =
-            batch_size;
-
-        validation_options.shuffle =
-            false;
-
-        validation_options.drop_last =
-            false;
-
-        kl::DataLoader train_loader(
-            split.train,
+        kl::DataLoader loader(
+            std::move(split.train),
+            std::move(split.validation),
             kl::ImageTransform(32, 32),
-            device,
-            train_options);
-
-        kl::DataLoader validation_loader(
-            split.validation,
-            kl::ImageTransform(32, 32),
-            device,
-            validation_options);
+            device);
 
         kl::Sequential cnn(
-            batch_size,
+            loader.batch_size(),
             3,
             32,
             32,
@@ -119,8 +87,7 @@ int main()
             optimizer);
 
         training.fit(
-            train_loader,
-            validation_loader,
+            loader,
             20,
             kl::training_callbacks::terminal_loss());
 

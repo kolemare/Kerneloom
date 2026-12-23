@@ -25,6 +25,12 @@ namespace kl
                 2);
     }
 
+    struct DataLoaderSplitOptions
+    {
+        bool shuffle = false;
+        bool drop_last = false;
+    };
+
     struct DataLoaderOptions
     {
         std::size_t batch_size =
@@ -61,6 +67,9 @@ namespace kl
             0;
 
         MemoryPolicy memory;
+
+        // The validation split shares the batch format and memory policy.
+        DataLoaderSplitOptions validation;
     };
 
 }

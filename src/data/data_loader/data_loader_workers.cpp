@@ -154,7 +154,7 @@ namespace kl
                         break;
                     }
 
-                    prepare_host_batch(epoch->order, batch_index, *storage);
+                    prepare_host_batch(*epoch, batch_index, *storage);
 
                     if (epoch->generation != generation_.load())
                     {

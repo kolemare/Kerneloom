@@ -56,7 +56,7 @@ namespace kl
     }
 
     void DataLoader::Impl::prepare_host_batch(
-        const std::vector<std::size_t> &order,
+        const EpochState &epoch,
         std::size_t batch_index,
         BatchStorage &storage) const
     {
@@ -64,9 +64,8 @@ namespace kl
             batch_index *
             options_.batch_size;
 
-        const std::size_t remaining =
-            samples_.size() -
-            begin;
+        const auto &epoch_samples = samples(epoch.split);
+        const std::size_t remaining = epoch_samples.size() - begin;
 
         const std::size_t valid_sample_count =
             std::min(
@@ -112,8 +111,7 @@ namespace kl
              ++n)
         {
             const ImageSample &sample =
-                samples_[order[begin +
-                               n]];
+                epoch_samples[epoch.order[begin + n]];
 
             std::shared_ptr<const Image>
                 image =
@@ -132,7 +130,8 @@ namespace kl
                 decoded_cache_
                     ->insert(
                         sample.path,
-                        image);
+                        image,
+                        epoch.split == DataLoaderSplit::Train);
             }
 
             transform_.write_chw(

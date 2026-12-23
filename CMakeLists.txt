@@ -72,7 +72,7 @@ target_include_directories(kerneloom_lib PUBLIC
 
 if(KL_BUILD_APP)
     add_executable(kerneloom
-        tests/manual/test_training.cpp
+        tests/manual/test_dataloader_memory_budget.cpp
     )
 
     target_link_libraries(kerneloom PRIVATE

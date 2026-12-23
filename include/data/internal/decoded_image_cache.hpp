@@ -26,7 +26,8 @@ namespace kl
 
         void insert(
             const std::filesystem::path &path,
-            std::shared_ptr<const Image> image);
+            std::shared_ptr<const Image> image,
+            bool allow_eviction = true);
 
         std::size_t used_bytes() const;
         std::size_t image_count() const;

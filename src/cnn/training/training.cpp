@@ -3,6 +3,7 @@
 #include <cnn/evaluation/evaluation.hpp>
 #include <cnn/evaluation/evaluation_result.hpp>
 #include <cnn/metrics/classification_metrics.hpp>
+#include <cnn/network/internal/warm_up.hpp>
 
 #include <core/device.hpp>
 #include <core/dtype.hpp>
@@ -101,8 +102,7 @@ namespace kl
             parameters_);
     }
 
-    TrainingResult Training::trainBatch(
-        Batch &batch)
+    Tensor &Training::forward_batch(Batch &batch)
     {
         model_.setMode(
             LayerMode::Training);
@@ -110,9 +110,18 @@ namespace kl
         model_.reset();
         loss_pool_.reset();
 
-        Tensor &prediction =
-            model_.forward(
-                batch.inputs());
+        return model_.forward(batch.inputs());
+    }
+
+    void Training::backward_batch()
+    {
+        model_.backward(loss_.backward(loss_pool_));
+    }
+
+    TrainingResult Training::trainBatch(
+        Batch &batch)
+    {
+        Tensor &prediction = forward_batch(batch);
 
         Tensor &loss_value =
             loss_.forward(
@@ -133,12 +142,7 @@ namespace kl
             static_cast<float>(
                 batch.valid_sample_count());
 
-        Tensor &grad_prediction =
-            loss_.backward(
-                loss_pool_);
-
-        model_.backward(
-            grad_prediction);
+        backward_batch();
 
         optimizer_.step(
             parameters_);
@@ -173,6 +177,13 @@ namespace kl
         std::size_t epoch_count,
         const TrainingCallback &callback)
     {
+        cnn_internal::warm_up(loader, [this](Batch &batch)
+        {
+            Tensor &prediction = forward_batch(batch);
+            loss_.forward(prediction, batch.targets(), loss_pool_, batch.valid_sample_count());
+            backward_batch();
+        });
+
         float total_weighted_loss =
             0.0f;
 
@@ -285,6 +296,11 @@ namespace kl
         std::size_t epoch_count,
         const TrainingCallback &callback)
     {
+        if (loader.has_validation_split())
+        {
+            return fit(loader, loader, epoch_count, callback);
+        }
+
         if (epoch_count == 0)
         {
             throw std::runtime_error(
@@ -330,6 +346,12 @@ namespace kl
                 "Training::fit epoch count must be greater than zero");
         }
 
+        const bool shared_loader = &train_loader == &validation_loader;
+        if (shared_loader && !train_loader.has_validation_split())
+        {
+            throw std::invalid_argument("Training::fit requires a validation split on the shared loader");
+        }
+
         std::vector<TrainingEpochResult>
             results;
 
@@ -344,7 +366,11 @@ namespace kl
              epoch <= epoch_count;
              ++epoch)
         {
-            if (epoch > 1)
+            if (shared_loader)
+            {
+                train_loader.begin_epoch(DataLoaderSplit::Train);
+            }
+            else if (epoch > 1)
             {
                 train_loader.reset_epoch();
             }
@@ -356,11 +382,18 @@ namespace kl
                     epoch_count,
                     callback);
 
-            validation_loader.reset_epoch();
+            if (shared_loader)
+            {
+                validation_loader.begin_epoch(DataLoaderSplit::Validation);
+            }
+            else
+            {
+                validation_loader.reset_epoch();
+            }
 
             const EvaluationResult validation_result =
                 evaluation.evaluate(
-                    validation_loader);
+                    validation_loader, loss_pool_);
 
             result.validation_loss =
                 validation_result.average_loss;

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <numeric>
 #include <random>
@@ -48,10 +49,12 @@ namespace kl
 
     DataLoader::Impl::EpochState::EpochState(
         std::size_t generation,
+        DataLoaderSplit split,
         std::vector<std::size_t> order,
         std::size_t total_batches)
         : generation(
               generation),
+          split(split),
           order(
               std::move(order)),
           total_batches(
@@ -61,23 +64,32 @@ namespace kl
 
     DataLoader::Impl::Impl(
         std::vector<ImageSample> samples,
+        std::optional<std::vector<ImageSample>> validation_samples,
         ImageTransform transform,
         Device device,
         DataLoaderOptions options,
         std::shared_ptr<DataLoaderMemoryBudget> memory_budget)
         : samples_(
               std::move(samples)),
+          validation_samples_(std::move(validation_samples)),
           transform_(
               std::move(transform)),
           device_(
               device),
           options_(
-              options)
+              options),
+          memory_budget_(std::move(memory_budget))
     {
         if (samples_.empty())
         {
             throw std::runtime_error(
                 "DataLoader received an empty dataset");
+        }
+
+        if (validation_samples_ && validation_samples_->empty())
+        {
+            throw std::runtime_error(
+                "DataLoader received an empty validation dataset");
         }
 
         if (options_.batch_size == 0)
@@ -92,6 +104,17 @@ namespace kl
                 "DataLoader worker count must be greater than zero");
         }
 
+        if (memory_budget_ && memory_budget_->device().type() != device_.type())
+        {
+            throw std::runtime_error(
+                "DataLoader memory budget device does not match DataLoader device");
+        }
+
+        total_batches_ = batch_count(active_split_);
+    }
+
+    void DataLoader::Impl::initialize_pipeline()
+    {
         const std::size_t batch_bytes =
             options_.batch_size *
                 transform_
@@ -107,25 +130,12 @@ namespace kl
             device_.type() !=
             DeviceType::CPU;
 
-        if (memory_budget ==
-            nullptr)
-        {
-            memory_budget =
-                data_loader_internal::default_data_loader_memory_budget(
-                    device_,
-                    options_
-                        .memory);
-        }
+        auto memory_budget = memory_budget_
+            ? memory_budget_
+            : data_loader_internal::default_data_loader_memory_budget(device_, options_.memory);
 
-        if (memory_budget->device().type() !=
-            device_.type())
-        {
-            throw std::runtime_error(
-                "DataLoader memory budget device does not match DataLoader device");
-        }
-
-        memory_reservation_ = std::make_shared<MemoryReservation>();
-        memory_reservation_->value = options_.automatic_memory_planning
+        auto reservation = std::make_shared<MemoryReservation>();
+        reservation->value = options_.automatic_memory_planning
             ? memory_budget->reserve_auto(batch_bytes, options_.loader_workers, uses_device)
             : memory_budget->reserve_manual(
                   batch_bytes,
@@ -134,8 +144,8 @@ namespace kl
                   options_.device_prefetch_batches,
                   options_.loader_workers,
                   uses_device);
-        memory_reservation_->budget = std::move(memory_budget);
-        const MemoryPlan &plan = memory_reservation_->value.plan;
+        reservation->budget = std::move(memory_budget);
+        const MemoryPlan &plan = reservation->value.plan;
 
         decoded_cache_ = std::make_unique<DecodedImageCache>(plan.decoded_cache_bytes);
 
@@ -169,19 +179,11 @@ namespace kl
                     device_);
         }
 
-        try
+        memory_reservation_ = std::move(reservation);
+        start_workers();
+        if (uses_device)
         {
-            start_workers();
-            if (uses_device)
-            {
-                start_transfer_worker();
-            }
-            reset_epoch();
-        }
-        catch (...)
-        {
-            stop_workers();
-            throw;
+            start_transfer_worker();
         }
     }
 
@@ -192,10 +194,97 @@ namespace kl
 
     void DataLoader::Impl::reset_epoch()
     {
+        begin_epoch(active_split_);
+    }
+
+    bool DataLoader::Impl::has_validation_split() const
+    {
+        return validation_samples_.has_value();
+    }
+
+    void DataLoader::Impl::start()
+    {
+        rethrow_worker_exception();
+        if (started())
+        {
+            return;
+        }
+
+        if (!current_epoch_)
+        {
+            begin_epoch(active_split_);
+        }
+
+        try
+        {
+            initialize_pipeline();
+            started_.store(true);
+        }
+        catch (...)
+        {
+            store_worker_exception(std::current_exception());
+            stop_workers();
+            host_queue_.reset();
+            device_queue_.reset();
+            host_batch_pool_.reset();
+            device_batch_pool_.reset();
+            transfer_stream_.reset();
+            decoded_cache_.reset();
+            memory_reservation_.reset();
+            throw;
+        }
+    }
+
+    bool DataLoader::Impl::started() const
+    {
+        return started_.load();
+    }
+
+    Batch DataLoader::Impl::make_synthetic_batch() const
+    {
+        Tensor inputs(
+            {options_.batch_size, transform_.output_channels(),
+             transform_.output_height(), transform_.output_width()},
+            options_.input_dtype, Device::cpu(), Layout::NCHW);
+        Tensor targets({options_.batch_size}, DType::Int32);
+
+        std::memset(inputs.data(), 0, inputs.nbytes());
+        std::memset(targets.data(), 0, targets.nbytes());
+        if (device_.type() != DeviceType::CPU)
+        {
+            return Batch(inputs.to(device_), targets.to(device_), options_.batch_size);
+        }
+        return Batch(std::move(inputs), std::move(targets), options_.batch_size);
+    }
+
+    const std::vector<ImageSample> &DataLoader::Impl::samples(DataLoaderSplit split) const
+    {
+        if (split == DataLoaderSplit::Train)
+        {
+            return samples_;
+        }
+
+        if (split == DataLoaderSplit::Validation && validation_samples_)
+        {
+            return *validation_samples_;
+        }
+
+        throw std::invalid_argument("DataLoader split is unavailable");
+    }
+
+    DataLoaderSplitOptions DataLoader::Impl::split_options(DataLoaderSplit split) const
+    {
+        return split == DataLoaderSplit::Train
+            ? DataLoaderSplitOptions{options_.shuffle, options_.drop_last}
+            : options_.validation;
+    }
+
+    void DataLoader::Impl::begin_epoch(DataLoaderSplit split)
+    {
         rethrow_worker_exception();
 
         std::vector<std::size_t> order(
-            samples_.size());
+            samples(split).size());
 
         std::iota(
             order.begin(),
@@ -203,12 +292,15 @@ namespace kl
             0);
 
         const std::size_t previous_generation = generation_.load();
-        if (options_.shuffle)
+        std::size_t &split_epoch_count = split == DataLoaderSplit::Train
+            ? train_epoch_count_
+            : validation_epoch_count_;
+        if (split_options(split).shuffle)
         {
             std::mt19937 generator(
                 options_.seed +
                 static_cast<std::uint32_t>(
-                    previous_generation));
+                    split_epoch_count));
 
             std::shuffle(
                 order.begin(),
@@ -218,19 +310,25 @@ namespace kl
 
         auto next_epoch = std::make_shared<EpochState>(
             previous_generation + 1,
+            split,
             std::move(order),
-            batch_count());
+            batch_count(split));
 
         {
             std::lock_guard lock(epoch_mutex_);
             generation_.store(next_epoch->generation);
             next_host_batch_index_ = 0;
             pending_host_batches_.clear();
-            host_queue_->clear();
+            if (host_queue_)
+            {
+                host_queue_->clear();
+            }
             if (device_queue_)
             {
                 device_queue_->clear();
             }
+            active_split_ = split;
+            ++split_epoch_count;
             total_batches_ = next_epoch->total_batches;
             next_batch_to_return_ = 0;
             current_epoch_ = std::move(next_epoch);
@@ -247,13 +345,14 @@ namespace kl
 
     Batch DataLoader::Impl::next()
     {
-        rethrow_worker_exception();
-
         if (!has_next())
         {
+            rethrow_worker_exception();
             throw std::runtime_error(
                 "DataLoader::next called without remaining batch");
         }
+
+        start();
 
         for (;;)
         {
@@ -274,102 +373,82 @@ namespace kl
 
     std::size_t DataLoader::Impl::sample_count() const
     {
-        return samples_.size();
+        return samples(active_split_).size();
+    }
+
+    std::size_t DataLoader::Impl::batch_size() const
+    {
+        return options_.batch_size;
     }
 
     std::size_t DataLoader::Impl::batch_count() const
     {
-        if (options_.drop_last)
-        {
-            return samples_.size() /
-                   options_.batch_size;
-        }
+        return total_batches_;
+    }
 
-        return (
-                   samples_.size() +
-                   options_.batch_size -
-                   1) /
-               options_.batch_size;
+    std::size_t DataLoader::Impl::batch_count(DataLoaderSplit split) const
+    {
+        const std::size_t count = samples(split).size();
+        return count / options_.batch_size +
+               (!split_options(split).drop_last && count % options_.batch_size != 0);
     }
 
     std::size_t DataLoader::Impl::host_prefetched_batch_count() const
     {
-        return host_queue_->size();
+        return started() ? host_queue_->size() : 0;
     }
 
     std::size_t DataLoader::Impl::device_prefetched_batch_count() const
     {
-        if (device_queue_ ==
-            nullptr)
-        {
-            return 0;
-        }
-
-        return device_queue_->size();
+        return started() && device_queue_ ? device_queue_->size() : 0;
     }
 
     std::size_t DataLoader::Impl::decoded_cache_image_count() const
     {
-        return decoded_cache_
-            ->image_count();
+        return started() ? decoded_cache_->image_count() : 0;
     }
 
     std::size_t DataLoader::Impl::decoded_cache_used_bytes() const
     {
-        return decoded_cache_
-            ->used_bytes();
+        return started() ? decoded_cache_->used_bytes() : 0;
     }
 
     std::uint64_t DataLoader::Impl::decoded_cache_hit_count() const
     {
-        return decoded_cache_
-            ->hit_count();
+        return started() ? decoded_cache_->hit_count() : 0;
     }
 
     std::uint64_t DataLoader::Impl::decoded_cache_miss_count() const
     {
-        return decoded_cache_
-            ->miss_count();
+        return started() ? decoded_cache_->miss_count() : 0;
     }
 
     std::size_t DataLoader::Impl::pooled_host_batch_count() const
     {
-        return host_batch_pool_
-            ->allocated_count();
+        return started() ? host_batch_pool_->allocated_count() : 0;
     }
 
     std::size_t DataLoader::Impl::available_pooled_host_batch_count() const
     {
-        return host_batch_pool_
-            ->available_count();
+        return started() ? host_batch_pool_->available_count() : 0;
     }
 
     std::size_t DataLoader::Impl::pooled_device_batch_count() const
     {
-        if (device_batch_pool_ ==
-            nullptr)
-        {
-            return 0;
-        }
-
-        return device_batch_pool_
-            ->allocated_count();
+        return started() && device_batch_pool_ ? device_batch_pool_->allocated_count() : 0;
     }
 
     std::size_t DataLoader::Impl::available_pooled_device_batch_count() const
     {
-        if (device_batch_pool_ ==
-            nullptr)
-        {
-            return 0;
-        }
-
-        return device_batch_pool_
-            ->available_count();
+        return started() && device_batch_pool_ ? device_batch_pool_->available_count() : 0;
     }
 
     const MemoryPlan &DataLoader::Impl::memory_plan() const
     {
+        if (!started())
+        {
+            throw std::logic_error("DataLoader memory plan is available after start");
+        }
         return memory_reservation_->value.plan;
     }
 

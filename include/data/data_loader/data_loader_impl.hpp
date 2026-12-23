@@ -33,11 +33,6 @@ namespace kl
             Device device,
             const MemoryPolicy &policy);
 
-        void set_expected_loader_count(
-            std::size_t expected_loader_count);
-
-        std::size_t expected_loader_count();
-
         void reset_default_budgets();
 
     }
@@ -49,10 +44,13 @@ namespace kl
         {
             EpochState(
                 std::size_t generation,
+                DataLoaderSplit split,
                 std::vector<std::size_t> order,
                 std::size_t total_batches);
 
             std::size_t generation;
+
+            DataLoaderSplit split;
 
             const std::vector<std::size_t> order;
 
@@ -89,6 +87,7 @@ namespace kl
 
         Impl(
             std::vector<ImageSample> samples,
+            std::optional<std::vector<ImageSample>> validation_samples,
             ImageTransform transform,
             Device device,
             DataLoaderOptions options,
@@ -96,13 +95,25 @@ namespace kl
 
         ~Impl();
 
+        void begin_epoch(DataLoaderSplit split);
+
         void reset_epoch();
+
+        bool has_validation_split() const;
+
+        void start();
+
+        bool started() const;
+
+        Batch make_synthetic_batch() const;
 
         bool has_next() const;
 
         Batch next();
 
         std::size_t sample_count() const;
+
+        std::size_t batch_size() const;
 
         std::size_t batch_count() const;
 
@@ -129,6 +140,14 @@ namespace kl
         const MemoryPlan &memory_plan() const;
 
     private:
+        void initialize_pipeline();
+
+        const std::vector<ImageSample> &samples(DataLoaderSplit split) const;
+
+        DataLoaderSplitOptions split_options(DataLoaderSplit split) const;
+
+        std::size_t batch_count(DataLoaderSplit split) const;
+
         void start_workers();
 
         void request_stop();
@@ -144,7 +163,7 @@ namespace kl
         std::optional<PreparedBatch> pop_next_host_batch();
 
         void prepare_host_batch(
-            const std::vector<std::size_t> &order,
+            const EpochState &epoch,
             std::size_t batch_index,
             BatchStorage &storage) const;
 
@@ -156,13 +175,23 @@ namespace kl
     private:
         std::vector<ImageSample> samples_;
 
+        std::optional<std::vector<ImageSample>> validation_samples_;
+
         ImageTransform transform_;
 
         Device device_;
 
         DataLoaderOptions options_;
 
+        std::shared_ptr<DataLoaderMemoryBudget> memory_budget_;
+
         std::shared_ptr<MemoryReservation> memory_reservation_;
+
+        std::atomic<bool> started_{false};
+
+        DataLoaderSplit active_split_ = DataLoaderSplit::Train;
+        std::size_t train_epoch_count_ = 0;
+        std::size_t validation_epoch_count_ = 0;
 
         std::atomic<std::size_t> generation_{
             0};

@@ -36,6 +36,7 @@ namespace kl
             std::size_t epoch_count,
             const TrainingCallback &callback = {});
 
+        // Evaluates the validation split after each epoch when the loader has one.
         std::vector<TrainingEpochResult> fit(
             DataLoader &loader,
             std::size_t epoch_count,
@@ -48,6 +49,10 @@ namespace kl
             const TrainingCallback &callback = {});
 
     private:
+        Tensor &forward_batch(Batch &batch);
+
+        void backward_batch();
+
         Sequential &model_;
         Loss &loss_;
         Optimizer &optimizer_;

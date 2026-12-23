@@ -17,10 +17,7 @@ namespace kl
               std::move(transform),
               device,
               options,
-              data_loader_internal::default_data_loader_memory_budget(
-                  device,
-                  options
-                      .memory))
+              nullptr)
     {
     }
 
@@ -33,10 +30,28 @@ namespace kl
         : impl_(
               std::make_unique<Impl>(
                   std::move(samples),
+                  std::nullopt,
                   std::move(transform),
                   device,
                   std::move(options),
                   std::move(memory_budget)))
+    {
+    }
+
+    DataLoader::DataLoader(
+        std::vector<ImageSample> train_samples,
+        std::vector<ImageSample> validation_samples,
+        ImageTransform transform,
+        Device device,
+        DataLoaderOptions options,
+        std::shared_ptr<DataLoaderMemoryBudget> memory_budget)
+        : impl_(std::make_unique<Impl>(
+              std::move(train_samples),
+              std::move(validation_samples),
+              std::move(transform),
+              device,
+              std::move(options),
+              std::move(memory_budget)))
     {
     }
 
@@ -51,18 +66,6 @@ namespace kl
         DataLoader &&) noexcept =
         default;
 
-    void DataLoader::set_expected_loader_count(
-        std::size_t expected_loader_count)
-    {
-        data_loader_internal::set_expected_loader_count(
-            expected_loader_count);
-    }
-
-    std::size_t DataLoader::expected_loader_count()
-    {
-        return data_loader_internal::expected_loader_count();
-    }
-
     void DataLoader::reset_default_budgets()
     {
         data_loader_internal::reset_default_budgets();
@@ -71,6 +74,31 @@ namespace kl
     void DataLoader::reset_epoch()
     {
         impl_->reset_epoch();
+    }
+
+    void DataLoader::begin_epoch(DataLoaderSplit split)
+    {
+        impl_->begin_epoch(split);
+    }
+
+    bool DataLoader::has_validation_split() const
+    {
+        return impl_->has_validation_split();
+    }
+
+    void DataLoader::start()
+    {
+        impl_->start();
+    }
+
+    bool DataLoader::started() const
+    {
+        return impl_->started();
+    }
+
+    Batch DataLoader::make_synthetic_batch() const
+    {
+        return impl_->make_synthetic_batch();
     }
 
     bool DataLoader::has_next() const
@@ -86,6 +114,11 @@ namespace kl
     std::size_t DataLoader::sample_count() const
     {
         return impl_->sample_count();
+    }
+
+    std::size_t DataLoader::batch_size() const
+    {
+        return impl_->batch_size();
     }
 
     std::size_t DataLoader::batch_count() const

@@ -48,7 +48,8 @@ namespace kl
 
     void DecodedImageCache::insert(
         const std::filesystem::path &path,
-        std::shared_ptr<const Image> image)
+        std::shared_ptr<const Image> image,
+        bool allow_eviction)
     {
         if (image == nullptr)
         {
@@ -77,14 +78,13 @@ namespace kl
         if (existing !=
             entries_.end())
         {
-            used_bytes_ -=
-                existing->second.bytes;
+            lru_.splice(lru_.begin(), lru_, existing->second.lru_iterator);
+            return;
+        }
 
-            lru_.erase(
-                existing->second.lru_iterator);
-
-            entries_.erase(
-                existing);
+        if (!allow_eviction && bytes > capacity_bytes_ - used_bytes_)
+        {
+            return;
         }
 
         evict_until_fits(
@@ -153,9 +153,7 @@ namespace kl
         std::size_t required_bytes)
     {
         while (!lru_.empty() &&
-               used_bytes_ +
-                       required_bytes >
-                   capacity_bytes_)
+               required_bytes > capacity_bytes_ - used_bytes_)
         {
             const std::string key =
                 lru_.back();

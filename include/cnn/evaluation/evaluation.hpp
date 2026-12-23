@@ -23,6 +23,10 @@ namespace kl
             DataLoader &loader);
 
     private:
+        friend class Training;
+
+        EvaluationResult evaluate(DataLoader &loader, TensorPool &loss_pool);
+
         Sequential &model_;
         Loss &loss_;
 
