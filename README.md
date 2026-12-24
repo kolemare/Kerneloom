@@ -14,7 +14,7 @@ Use a C++20 toolchain. CMake builds require CMake 3.21 or newer. Install Python 
 
 On Ubuntu 26.04, install the hipBLASLt development package with `sudo apt install libhipblaslt-dev`. If hipBLASLt is installed in a separate SDK, set `hipblaslt_DIR` to the directory containing `hipblaslt-config.cmake` before running the CMake or Invoke build.
 
-Run the commands from the repository root with one backend per build. The CMake GPU examples use CUDA architecture `120` and ROCm architecture `gfx1200`. Adjust these values for your GPU.
+Run the commands from the repository root. The CMake GPU examples use CUDA architecture `120` and ROCm architecture `gfx1200`. Adjust these values for your GPU.
 
 ## Build and run the training application
 
@@ -22,11 +22,12 @@ Set the dataset path in [`tests/manual/test_training.cpp`](tests/manual/test_tra
 
 | Backend | Build with Invoke | Build with Bazel | Run with Bazel |
 | --- | --- | --- | --- |
-| CPU | `invoke build` | `bazel build //:kerneloom` | `bazel run //:kerneloom` |
+| CPU, CUDA, and ROCm | `invoke build` | `bazel build //:kerneloom` | `bazel run //:kerneloom -- cpu` |
+| CPU | `invoke build --cpu` | `bazel build --config=cpu //:kerneloom` | `bazel run --config=cpu //:kerneloom` |
 | CUDA | `invoke build --cuda` | `bazel build --config=cuda //:kerneloom` | `bazel run --config=cuda //:kerneloom` |
 | ROCm | `invoke build --rocm` | `bazel build --config=rocm //:kerneloom` | `bazel run --config=rocm //:kerneloom` |
 
-Run `invoke run` after building the application with Invoke. Each `invoke build` replaces the shared `build/` directory.
+For a combined build, pass `cpu`, `cuda`, or `rocm` after `--` with `bazel run`, or use `invoke run --cpu`, `invoke run --cuda`, or `invoke run --rocm`. The numeric selectors `0`, `1`, and `2` also work. Backend-specific builds use their configured backend. Each `invoke build` replaces the shared `build/` directory.
 
 ### CMake directly
 
@@ -86,6 +87,8 @@ Let `Training::fit` or `Inference::run` start a fresh loader so the model warms 
 | CPU | `invoke build --cpu-tests` | `bazel test --config=cpu //tests:cpu_tests` |
 | CUDA | `invoke build --cuda-tests` | `bazel test --config=cuda //tests:cuda_tests` |
 | ROCm | `invoke build --rocm-tests` | `bazel test --config=rocm //tests:rocm_tests` |
+
+Use `invoke e2e` or `bazel build --config=e2e //tests:e2e` to build the application, the combined test runner, and every individual suite. Run all three backends' suites with `bazel test --config=e2e //tests:kerneloom_tests`.
 
 Run `invoke test` after building tests with Invoke. It runs the combined GoogleTest executable for the selected build. CPU test builds enable oneDNN. Add `--onednn` to an Invoke GPU test build, or `--config=onednn` to a Bazel GPU build of `//tests:kerneloom_tests`, to include the CPU reference suites in the combined executable.
 

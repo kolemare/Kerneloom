@@ -6,11 +6,13 @@ load("//bazel:tests.bzl", "backend_tests")
 exports_files(["manual/test_training.cpp"], visibility = ["//:__pkg__"])
 
 CUDA_ONLY = select({
+    "//:all_backends": [],
     "//:cuda": [],
     "//conditions:default": ["@platforms//:incompatible"],
 })
 
 ROCM_ONLY = select({
+    "//:all_backends": [],
     "//:rocm": [],
     "//conditions:default": ["@platforms//:incompatible"],
 })
@@ -23,6 +25,7 @@ config_setting(
 )
 
 ONEDNN_ONLY = select({
+    "//:all_backends": [],
     ":onednn_enabled": [],
     "//conditions:default": ["@platforms//:incompatible"],
 })
@@ -37,13 +40,18 @@ GPU_RANDOM_HEADERS = [
 ]
 
 cc_library(
-    name = "cpu_test_support",
-    hdrs = TEST_HEADERS,
+    name = "test_fixtures",
+    hdrs = TEST_HEADERS + glob([
+        "suites/cuda/vendor/*rand_tensor_factory.cuh",
+        "suites/rocm/vendor/*rand_tensor_factory.hiph",
+    ]),
     includes = ["."],
     testonly = True,
+    # Shared fixtures reference every enabled GPU random generator.
     deps = ["//:kerneloom_lib"] + select({
-        "//:cuda": [":cuda_test_support"],
-        "//:rocm": [":rocm_test_support"],
+        "//:all_backends": [":cuda_vendor_objects", ":rocm_vendor_objects", "@kerneloom_rocm//:test_libraries"],
+        "//:cuda": [":cuda_vendor_objects"],
+        "//:rocm": [":rocm_vendor_objects", "@kerneloom_rocm//:test_libraries"],
         "//conditions:default": [],
     }),
 )
@@ -60,11 +68,11 @@ cuda_library(
 
 cc_library(
     name = "cuda_test_support",
-    hdrs = CUDA_VENDOR_HEADERS + TEST_HEADERS,
+    hdrs = CUDA_VENDOR_HEADERS,
     includes = ["."],
     testonly = True,
     deps = [
-        ":cuda_vendor_objects",
+        ":test_fixtures",
         "//:kerneloom_lib",
         "@cuda//:cublas",
         "@cuda//:curand",
@@ -84,11 +92,11 @@ hip_static_library(
 
 cc_library(
     name = "rocm_test_support",
-    hdrs = ROCM_VENDOR_HEADERS + TEST_HEADERS,
+    hdrs = ROCM_VENDOR_HEADERS,
     includes = ["."],
     testonly = True,
     deps = [
-        ":rocm_vendor_objects",
+        ":test_fixtures",
         "//:kerneloom_lib",
         "@kerneloom_rocm//:test_libraries",
     ],
@@ -100,7 +108,7 @@ cc_library(
     srcs = ["suites/cpu/vendor/onednn.cpp"],
     hdrs = glob(["suites/cpu/vendor/*.hpp"]),
     testonly = True,
-    deps = [":cpu_test_support", "@kerneloom_onednn//:dnnl"],
+    deps = [":test_fixtures", "@kerneloom_onednn//:dnnl"],
     target_compatible_with = ONEDNN_ONLY,
 )
 
@@ -120,11 +128,27 @@ cc_test(
     linkstatic = True,
     tags = ["exclusive", "manual"],
     deps = ["@googletest//:gtest_main"] + select({
+        "//:all_backends": CUDA_SUITES + ROCM_SUITES,
         "//:cuda": CUDA_SUITES,
         "//:rocm": ROCM_SUITES,
         "//conditions:default": [],
     }) + select({
+        "//:all_backends": CPU_SUITES,
         ":onednn_enabled": CPU_SUITES,
         "//conditions:default": [],
+    }),
+)
+
+filegroup(
+    name = "e2e",
+    srcs = ["//:kerneloom", ":kerneloom_tests"] + [
+        ":" + source.split("/")[-1][:-len(".cpp")]
+        for source in glob(["suites/*/*_test.cpp"])
+    ],
+    tags = ["manual"],
+    testonly = True,
+    target_compatible_with = select({
+        "//:all_backends": [],
+        "//conditions:default": ["@platforms//:incompatible"],
     }),
 )
