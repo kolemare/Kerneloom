@@ -8,5 +8,3 @@ bazel-Kerneloom
 bazel-out
 bazel-testlogs
 MODULE.bazel.lock
-
-todo.md

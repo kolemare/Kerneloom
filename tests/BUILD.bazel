@@ -1,3 +1,4 @@
+load("@kerneloom_architectures//:settings.bzl", "CUDA_ARCHS")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_cuda//cuda:defs.bzl", "cuda_library")
 load("//bazel:hip.bzl", "hip_static_library")
@@ -60,6 +61,7 @@ cuda_library(
     name = "cuda_vendor_objects",
     srcs = glob(["suites/cuda/vendor/**/*.cu"]),
     hdrs = CUDA_VENDOR_HEADERS + GPU_RANDOM_HEADERS,
+    archs = CUDA_ARCHS,
     includes = ["."],
     testonly = True,
     deps = ["//:kerneloom_lib", "@cuda//:curand"],

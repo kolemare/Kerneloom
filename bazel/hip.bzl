@@ -1,3 +1,4 @@
+load("@kerneloom_architectures//:settings.bzl", "ROCM_ARCH")
 load("@rules_cc//cc:defs.bzl", "cc_import")
 
 def _sanitize_label(path):
@@ -12,6 +13,7 @@ def hip_static_library(
         testonly = False):
     object_labels = []
     include_flags = " ".join(["-I" + path for path in includes])
+    default_arch = "'" + ROCM_ARCH.replace("'", "'\\''") + "'"
     compile_flags = select({
         "//bazel:debug": "-O0 -g",
         "//conditions:default": "-O3 -DNDEBUG",
@@ -26,14 +28,14 @@ def hip_static_library(
             srcs = [src] + hdrs,
             outs = [object_file],
             cmd = ("""
+                archs=%s
+                archs="$${HIP_ARCHS:-$$archs}"
                 arch_flags=()
-                if [ -n "$${HIP_ARCHS:-}" ]; then
-                    for arch in $${HIP_ARCHS//,/ }; do
-                        arch_flags+=("--offload-arch=$$arch")
-                    done
-                fi
+                for arch in $${archs//,/ }; do
+                    arch_flags+=("--offload-arch=$$arch")
+                done
                 "$${HIPCC:-hipcc}" -std=c++20 -fPIC -DKL_ENABLE_ROCM "$${arch_flags[@]}" %s -c $(location %s) -o $@
-            """ % (include_flags, src)).strip() + " " + compile_flags,
+            """ % (default_arch, include_flags, src)).strip() + " " + compile_flags,
             tags = ["manual"],
         )
 

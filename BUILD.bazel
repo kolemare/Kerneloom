@@ -1,8 +1,11 @@
+load("@kerneloom_architectures//:settings.bzl", "CUDA_ARCHS")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("@rules_cuda//cuda:defs.bzl", "cuda_library")
 load("//bazel:hip.bzl", "hip_static_library")
 
 package(default_visibility = ["//visibility:public"])
+
+exports_files(["architectures.cfg"])
 
 config_setting(
     name = "all_backends",
@@ -50,6 +53,7 @@ cuda_library(
         "src/kernels/cuda/**/*.cu",
     ]),
     hdrs = CORE_HEADERS + CUDA_HEADERS,
+    archs = CUDA_ARCHS,
     includes = ["include"],
     local_defines = ["KL_ENABLE_CUDA"],
     target_compatible_with = select({

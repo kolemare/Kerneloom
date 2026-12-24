@@ -14,7 +14,7 @@ Use a C++20 toolchain. CMake builds require CMake 3.21 or newer. Install Python 
 
 On Ubuntu 26.04, install the hipBLASLt development package with `sudo apt install libhipblaslt-dev`. If hipBLASLt is installed in a separate SDK, set `hipblaslt_DIR` to the directory containing `hipblaslt-config.cmake` before running the CMake or Invoke build.
 
-Run the commands from the repository root. The CMake GPU examples use CUDA architecture `120` and ROCm architecture `gfx1200`. Adjust these values for your GPU.
+Run the commands from the repository root. CMake, Invoke, and Bazel share the GPU targets in [`architectures.cfg`](architectures.cfg). Edit that file when targeting different GPUs.
 
 ## Build and run the training application
 
@@ -36,11 +36,11 @@ cmake -S . -B build/cpu -DCMAKE_BUILD_TYPE=Release
 cmake --build build/cpu --parallel 32
 
 cmake -S . -B build/cuda -DCMAKE_BUILD_TYPE=Release \
-  -DKL_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=120
+  -DKL_ENABLE_CUDA=ON
 cmake --build build/cuda --parallel 32
 
 cmake -S . -B build/rocm -DCMAKE_BUILD_TYPE=Release \
-  -DKL_ENABLE_ROCM=ON -DCMAKE_HIP_ARCHITECTURES=gfx1200
+  -DKL_ENABLE_ROCM=ON
 cmake --build build/rocm --parallel 32
 ```
 
@@ -104,13 +104,13 @@ ctest --test-dir build_tests/cpu --output-on-failure
 
 cmake -S . -B build_tests/cuda -DCMAKE_BUILD_TYPE=Release \
   -DKL_BUILD_APP=OFF -DKL_BUILD_TESTS=ON \
-  -DKL_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=120 -DCUDNN_ROOT=/opt/cudnn
+  -DKL_ENABLE_CUDA=ON -DCUDNN_ROOT=/opt/cudnn
 cmake --build build_tests/cuda --parallel 32
 ctest --test-dir build_tests/cuda --output-on-failure
 
 cmake -S . -B build_tests/rocm -DCMAKE_BUILD_TYPE=Release \
   -DKL_BUILD_APP=OFF -DKL_BUILD_TESTS=ON \
-  -DKL_ENABLE_ROCM=ON -DCMAKE_HIP_ARCHITECTURES=gfx1200
+  -DKL_ENABLE_ROCM=ON
 cmake --build build_tests/rocm --parallel 32
 ctest --test-dir build_tests/rocm --output-on-failure
 ```
