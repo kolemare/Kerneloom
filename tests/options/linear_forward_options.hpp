@@ -21,7 +21,7 @@ namespace kl::test::options::linear_forward
         }
     };
 
-    inline constexpr std::array<Shape, 10> correctness_shapes =
+    inline constexpr std::array<Shape, 13> correctness_shapes =
         {
             Shape{
                 "Single Element",
@@ -64,6 +64,24 @@ namespace kl::test::options::linear_forward
                 33,
                 257,
                 129,
+            },
+            Shape{
+                "Large Output With Odd Edges",
+                511,
+                65,
+                1025,
+            },
+            Shape{
+                "Large Aligned Output",
+                512,
+                128,
+                1024,
+            },
+            Shape{
+                "Wide Tile Odd Edges",
+                1025,
+                33,
+                1921,
             },
             Shape{
                 "Wide Small",
@@ -157,13 +175,25 @@ namespace kl::test::options::linear_forward
             },
     };
 
-    inline constexpr std::array<Shape, 5> bias_benchmark_shapes =
+    inline constexpr std::array<Shape, 7> bias_benchmark_shapes =
         {
             Shape{
                 "Bias Small Realistic",
                 32,
                 512,
                 512,
+            },
+            Shape{
+                "Batch 64 Training Hidden",
+                64,
+                256,
+                128,
+            },
+            Shape{
+                "Batch 64 Training Classifier",
+                64,
+                128,
+                10,
             },
             Shape{
                 "Bias Transformer Projection",
