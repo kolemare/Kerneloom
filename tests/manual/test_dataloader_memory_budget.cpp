@@ -20,7 +20,7 @@ int main(int argc, char *argv[])
     try
     {
         const kl::Device device =
-            kl::default_device();
+            kl::device_from_command_line(argc, argv);
 
         constexpr std::size_t loader_count = 10;
 

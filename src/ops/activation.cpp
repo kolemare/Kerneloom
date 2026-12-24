@@ -1,11 +1,14 @@
 #include <ops/activation.hpp>
 
+#include <backend/backend.hpp>
 #include <ops/validation/activation_validation.hpp>
 
+#if defined(KL_ENABLE_CPU)
 #include <kernels/cpu/activation/relu_cpu_float32.hpp>
 #include <kernels/cpu/activation/sigmoid_cpu_float32.hpp>
 #include <kernels/cpu/activation/softmax_cpu_float32.hpp>
 #include <kernels/cpu/activation/tanh_cpu_float32.hpp>
+#endif
 
 #if defined(KL_ENABLE_CUDA)
 #include <kernels/cuda/activation/relu_cuda_float32.cuh>
@@ -48,13 +51,15 @@ namespace kl
         }
     }
 
-    namespace
+    void activation_unchecked(
+        Tensor &tensor,
+        ActivationType type)
     {
-
-        void activation_cpu_float32(
-            Tensor &tensor,
-            ActivationType type)
+        const DeviceType device_type = tensor.device().type();
+        switch (device_type)
         {
+#if defined(KL_ENABLE_CPU)
+        case DeviceType::CPU:
             switch (type)
             {
             case ActivationType::ReLU:
@@ -81,13 +86,10 @@ namespace kl
                 throw std::runtime_error(
                     "unknown CPU activation type");
             }
-        }
+#endif
 
 #if defined(KL_ENABLE_CUDA)
-        void activation_cuda_float32(
-            Tensor &tensor,
-            ActivationType type)
-        {
+        case DeviceType::CUDA:
             switch (type)
             {
             case ActivationType::ReLU:
@@ -114,14 +116,10 @@ namespace kl
                 throw std::runtime_error(
                     "unknown CUDA activation type");
             }
-        }
 #endif
 
 #if defined(KL_ENABLE_ROCM)
-        void activation_rocm_float32(
-            Tensor &tensor,
-            ActivationType type)
-        {
+        case DeviceType::ROCM:
             switch (type)
             {
             case ActivationType::ReLU:
@@ -148,48 +146,10 @@ namespace kl
                 throw std::runtime_error(
                     "unknown ROCm activation type");
             }
-        }
-#endif
-
-    }
-
-    void activation_unchecked(
-        Tensor &tensor,
-        ActivationType type)
-    {
-        switch (tensor.device().type())
-        {
-        case DeviceType::CPU:
-            activation_cpu_float32(
-                tensor,
-                type);
-            return;
-
-        case DeviceType::CUDA:
-#if defined(KL_ENABLE_CUDA)
-            activation_cuda_float32(
-                tensor,
-                type);
-            return;
-#else
-            throw std::runtime_error(
-                "CUDA activation requested but CUDA backend is not enabled");
-#endif
-
-        case DeviceType::ROCM:
-#if defined(KL_ENABLE_ROCM)
-            activation_rocm_float32(
-                tensor,
-                type);
-            return;
-#else
-            throw std::runtime_error(
-                "ROCm activation requested but ROCm backend is not enabled");
 #endif
 
         default:
-            throw std::runtime_error(
-                "unknown DeviceType in activation");
+            detail::throw_backend_unavailable(device_type, "activation");
         }
     }
 

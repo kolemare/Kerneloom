@@ -1,8 +1,11 @@
 #include <ops/avgpool2d.hpp>
 
+#include <backend/backend.hpp>
 #include <ops/validation/avgpool2d_validation.hpp>
 
+#if defined(KL_ENABLE_CPU)
 #include <kernels/cpu/pooling/avgpool2d_cpu_float32.hpp>
+#endif
 
 #if defined(KL_ENABLE_CUDA)
 #include <kernels/cuda/pooling/avgpool2d_cuda_float32.cuh>
@@ -12,8 +15,6 @@
 #include <kernels/rocm/pooling/avgpool2d_rocm_float32.hiph>
 #endif
 
-#include <stdexcept>
-
 namespace kl
 {
 
@@ -22,42 +23,38 @@ namespace kl
         Tensor &result,
         const Pooling2dOptions &options)
     {
-        switch (input.device().type())
+        const DeviceType device_type = input.device().type();
+        switch (device_type)
         {
+#if defined(KL_ENABLE_CPU)
         case DeviceType::CPU:
             avgpool2d_cpu_float32(
                 input,
                 result,
                 options);
             return;
+#endif
 
-        case DeviceType::CUDA:
 #if defined(KL_ENABLE_CUDA)
+        case DeviceType::CUDA:
             avgpool2d_cuda_float32(
                 input,
                 result,
                 options);
             return;
-#else
-            throw std::runtime_error(
-                "CUDA avgpool2d requested but CUDA backend is not enabled");
 #endif
 
-        case DeviceType::ROCM:
 #if defined(KL_ENABLE_ROCM)
+        case DeviceType::ROCM:
             avgpool2d_rocm_float32(
                 input,
                 result,
                 options);
             return;
-#else
-            throw std::runtime_error(
-                "ROCm avgpool2d requested but ROCm backend is not enabled");
 #endif
 
         default:
-            throw std::runtime_error(
-                "unknown DeviceType in avgpool2d");
+            detail::throw_backend_unavailable(device_type, "avgpool2d");
         }
     }
 

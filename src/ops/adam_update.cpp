@@ -1,8 +1,11 @@
 #include <ops/adam_update.hpp>
 
+#include <backend/backend.hpp>
 #include <ops/validation/adam_update_validation.hpp>
 
+#if defined(KL_ENABLE_CPU)
 #include <kernels/cpu/optimizers/adam_update_cpu_float32.hpp>
+#endif
 
 #if defined(KL_ENABLE_CUDA)
 #include <kernels/cuda/optimizers/adam_update_cuda_float32.cuh>
@@ -11,8 +14,6 @@
 #if defined(KL_ENABLE_ROCM)
 #include <kernels/rocm/optimizers/adam_update_rocm_float32.hiph>
 #endif
-
-#include <stdexcept>
 
 namespace kl
 {
@@ -29,8 +30,10 @@ namespace kl
         float beta1_power,
         float beta2_power)
     {
-        switch (value.device().type())
+        const DeviceType device_type = value.device().type();
+        switch (device_type)
         {
+#if defined(KL_ENABLE_CPU)
         case DeviceType::CPU:
             adam_update_cpu_float32(
                 value,
@@ -44,9 +47,10 @@ namespace kl
                 beta1_power,
                 beta2_power);
             return;
+#endif
 
-        case DeviceType::CUDA:
 #if defined(KL_ENABLE_CUDA)
+        case DeviceType::CUDA:
             adam_update_cuda_float32(
                 value,
                 grad,
@@ -59,13 +63,10 @@ namespace kl
                 beta1_power,
                 beta2_power);
             return;
-#else
-            throw std::runtime_error(
-                "CUDA adam_update requested but CUDA backend is not enabled");
 #endif
 
-        case DeviceType::ROCM:
 #if defined(KL_ENABLE_ROCM)
+        case DeviceType::ROCM:
             adam_update_rocm_float32(
                 value,
                 grad,
@@ -78,14 +79,10 @@ namespace kl
                 beta1_power,
                 beta2_power);
             return;
-#else
-            throw std::runtime_error(
-                "ROCm adam_update requested but ROCm backend is not enabled");
 #endif
 
         default:
-            throw std::runtime_error(
-                "unknown DeviceType in adam_update");
+            detail::throw_backend_unavailable(device_type, "adam_update");
         }
     }
 

@@ -4,8 +4,8 @@ add_library(kerneloom_test_support INTERFACE)
 target_include_directories(kerneloom_test_support INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(kerneloom_test_support INTERFACE kerneloom_lib)
 
-add_library(kerneloom_cpu_test_support INTERFACE)
-target_link_libraries(kerneloom_cpu_test_support INTERFACE kerneloom_test_support)
+add_library(kerneloom_gpu_test_support INTERFACE)
+target_link_libraries(kerneloom_gpu_test_support INTERFACE kerneloom_test_support)
 
 function(kl_add_test_suites source_pattern test_support run_serial)
     file(GLOB suite_sources CONFIGURE_DEPENDS "${source_pattern}")
@@ -29,18 +29,15 @@ endfunction()
 
 function(kl_add_backend_tests backend vendor_extension)
     set(suite_dir "suites/${backend}")
-    set(test_support kerneloom_${backend}_test_support)
-    if(vendor_extension)
-        file(GLOB_RECURSE vendor_sources CONFIGURE_DEPENDS
-            "${suite_dir}/vendor/*.${vendor_extension}"
-        )
-        add_library(${test_support} STATIC ${vendor_sources})
-        target_link_libraries(${test_support} PUBLIC kerneloom_test_support ${ARGN})
-        # Shared tensor fixtures reference the enabled GPU's random generator.
-        target_link_libraries(kerneloom_cpu_test_support INTERFACE ${test_support})
-    endif()
+    set(vendor_support kerneloom_${backend}_test_support)
+    file(GLOB_RECURSE vendor_sources CONFIGURE_DEPENDS
+        "${suite_dir}/vendor/*.${vendor_extension}"
+    )
+    add_library(${vendor_support} STATIC ${vendor_sources})
+    target_link_libraries(${vendor_support} PUBLIC kerneloom_test_support ${ARGN})
+    target_link_libraries(kerneloom_gpu_test_support INTERFACE ${vendor_support})
 
-    kl_add_test_suites("${suite_dir}/*_test.cpp" "${test_support}" TRUE)
+    kl_add_test_suites("${suite_dir}/*_test.cpp" kerneloom_gpu_test_support TRUE)
     set(KL_TEST_SUITE_OBJECTS "${KL_TEST_SUITE_OBJECTS}" PARENT_SCOPE)
 endfunction()
 
@@ -70,7 +67,7 @@ endif()
 if(KL_ENABLE_ONEDNN)
     find_package(dnnl 3 CONFIG REQUIRED)
     add_library(kerneloom_onednn_test_support STATIC suites/cpu/vendor/onednn.cpp)
-    target_link_libraries(kerneloom_onednn_test_support PUBLIC kerneloom_cpu_test_support DNNL::dnnl)
+    target_link_libraries(kerneloom_onednn_test_support PUBLIC kerneloom_gpu_test_support DNNL::dnnl)
     kl_add_test_suites("suites/cpu/*_test.cpp" kerneloom_onednn_test_support TRUE)
 endif()
 

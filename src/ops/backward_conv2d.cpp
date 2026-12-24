@@ -1,8 +1,11 @@
 #include <ops/backward_conv2d.hpp>
 
+#include <backend/backend.hpp>
 #include <ops/validation/backward_conv2d_validation.hpp>
 
+#if defined(KL_ENABLE_CPU)
 #include <kernels/cpu/conv2d/backward_conv2d_cpu_float32.hpp>
+#endif
 
 #if defined(KL_ENABLE_CUDA)
 #include <kernels/cuda/conv2d/backward_conv2d_cuda_float32.cuh>
@@ -11,8 +14,6 @@
 #if defined(KL_ENABLE_ROCM)
 #include <kernels/rocm/conv2d/backward_conv2d_rocm_float32.hiph>
 #endif
-
-#include <stdexcept>
 
 namespace kl
 {
@@ -26,8 +27,10 @@ namespace kl
         Tensor *grad_bias,
         const Conv2dOptions &options)
     {
-        switch (input.device().type())
+        const DeviceType device_type = input.device().type();
+        switch (device_type)
         {
+#if defined(KL_ENABLE_CPU)
         case DeviceType::CPU:
             backward_conv2d_cpu_float32(
                 input,
@@ -38,9 +41,10 @@ namespace kl
                 grad_bias,
                 options);
             return;
+#endif
 
-        case DeviceType::CUDA:
 #if defined(KL_ENABLE_CUDA)
+        case DeviceType::CUDA:
             backward_conv2d_cuda_float32(
                 input,
                 weights,
@@ -50,13 +54,10 @@ namespace kl
                 grad_bias,
                 options);
             return;
-#else
-            throw std::runtime_error(
-                "CUDA backward_conv2d requested but CUDA backend is not enabled");
 #endif
 
-        case DeviceType::ROCM:
 #if defined(KL_ENABLE_ROCM)
+        case DeviceType::ROCM:
             backward_conv2d_rocm_float32(
                 input,
                 weights,
@@ -66,14 +67,10 @@ namespace kl
                 grad_bias,
                 options);
             return;
-#else
-            throw std::runtime_error(
-                "ROCm backward_conv2d requested but ROCm backend is not enabled");
 #endif
 
         default:
-            throw std::runtime_error(
-                "unknown DeviceType in backward_conv2d");
+            detail::throw_backend_unavailable(device_type, "backward_conv2d");
         }
     }
 

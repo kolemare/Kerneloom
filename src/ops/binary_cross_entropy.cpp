@@ -1,8 +1,11 @@
 #include <ops/binary_cross_entropy.hpp>
 
+#include <backend/backend.hpp>
 #include <ops/validation/binary_cross_entropy_validation.hpp>
 
+#if defined(KL_ENABLE_CPU)
 #include <kernels/cpu/losses/binary_cross_entropy_cpu_float32.hpp>
+#endif
 
 #if defined(KL_ENABLE_CUDA)
 #include <kernels/cuda/losses/binary_cross_entropy_cuda_float32.cuh>
@@ -11,8 +14,6 @@
 #if defined(KL_ENABLE_ROCM)
 #include <kernels/rocm/losses/binary_cross_entropy_rocm_float32.hiph>
 #endif
-
-#include <stdexcept>
 
 namespace kl
 {
@@ -38,8 +39,10 @@ namespace kl
         Reduction reduction,
         std::size_t valid_sample_count)
     {
-        switch (prediction.device().type())
+        const DeviceType device_type = prediction.device().type();
+        switch (device_type)
         {
+#if defined(KL_ENABLE_CPU)
         case DeviceType::CPU:
             binary_cross_entropy_cpu_float32(
                 prediction,
@@ -48,9 +51,10 @@ namespace kl
                 reduction,
                 valid_sample_count);
             return;
+#endif
 
-        case DeviceType::CUDA:
 #if defined(KL_ENABLE_CUDA)
+        case DeviceType::CUDA:
             binary_cross_entropy_cuda_float32(
                 prediction,
                 target,
@@ -58,13 +62,10 @@ namespace kl
                 reduction,
                 valid_sample_count);
             return;
-#else
-            throw std::runtime_error(
-                "CUDA binary_cross_entropy requested but CUDA backend is not enabled");
 #endif
 
-        case DeviceType::ROCM:
 #if defined(KL_ENABLE_ROCM)
+        case DeviceType::ROCM:
             binary_cross_entropy_rocm_float32(
                 prediction,
                 target,
@@ -72,14 +73,10 @@ namespace kl
                 reduction,
                 valid_sample_count);
             return;
-#else
-            throw std::runtime_error(
-                "ROCm binary_cross_entropy requested but ROCm backend is not enabled");
 #endif
 
         default:
-            throw std::runtime_error(
-                "unknown DeviceType in binary_cross_entropy");
+            detail::throw_backend_unavailable(device_type, "binary_cross_entropy");
         }
     }
 

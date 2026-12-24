@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <exception>
 #include <iomanip>
 #include <iostream>
 #include <numeric>
@@ -65,9 +66,10 @@ namespace
 
 } // namespace
 
-int main()
+int main(int argc, char *argv[])
+try
 {
-    const kl::Device target = kl::default_device();
+    const kl::Device target = kl::device_from_command_line(argc, argv);
 
     const std::size_t batch_size = 8;
     const std::size_t input_channels = 3;
@@ -211,4 +213,9 @@ int main()
     std::cout << "max_ms=" << std::fixed << std::setprecision(3) << max_ms << '\n';
 
     return EXIT_SUCCESS;
+}
+catch (const std::exception &error)
+{
+    std::cerr << error.what() << '\n';
+    return EXIT_FAILURE;
 }

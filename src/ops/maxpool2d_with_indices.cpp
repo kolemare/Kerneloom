@@ -1,8 +1,11 @@
 #include <ops/maxpool2d_with_indices.hpp>
 
+#include <backend/backend.hpp>
 #include <ops/validation/maxpool2d_with_indices_validation.hpp>
 
+#if defined(KL_ENABLE_CPU)
 #include <kernels/cpu/pooling/maxpool2d_with_indices_cpu_float32.hpp>
+#endif
 
 #if defined(KL_ENABLE_CUDA)
 #include <kernels/cuda/pooling/maxpool2d_with_indices_cuda_float32.cuh>
@@ -11,8 +14,6 @@
 #if defined(KL_ENABLE_ROCM)
 #include <kernels/rocm/pooling/maxpool2d_with_indices_rocm_float32.hiph>
 #endif
-
-#include <stdexcept>
 
 namespace kl
 {
@@ -23,8 +24,10 @@ namespace kl
         Tensor &indices,
         const Pooling2dOptions &options)
     {
-        switch (input.device().type())
+        const DeviceType device_type = input.device().type();
+        switch (device_type)
         {
+#if defined(KL_ENABLE_CPU)
         case DeviceType::CPU:
             maxpool2d_with_indices_cpu_float32(
                 input,
@@ -32,36 +35,30 @@ namespace kl
                 indices,
                 options);
             return;
+#endif
 
-        case DeviceType::CUDA:
 #if defined(KL_ENABLE_CUDA)
+        case DeviceType::CUDA:
             maxpool2d_with_indices_cuda_float32(
                 input,
                 result,
                 indices,
                 options);
             return;
-#else
-            throw std::runtime_error(
-                "CUDA maxpool2d_with_indices requested but CUDA backend is not enabled");
 #endif
 
-        case DeviceType::ROCM:
 #if defined(KL_ENABLE_ROCM)
+        case DeviceType::ROCM:
             maxpool2d_with_indices_rocm_float32(
                 input,
                 result,
                 indices,
                 options);
             return;
-#else
-            throw std::runtime_error(
-                "ROCm maxpool2d_with_indices requested but ROCm backend is not enabled");
 #endif
 
         default:
-            throw std::runtime_error(
-                "unknown DeviceType in maxpool2d_with_indices");
+            detail::throw_backend_unavailable(device_type, "maxpool2d_with_indices");
         }
     }
 

@@ -14,6 +14,18 @@ config_setting(
     define_values = {"KL_BACKEND": "ROCM"},
 )
 
+config_setting(
+    name = "cuda_with_onednn",
+    define_values = {"KL_BACKEND": "CUDA", "KL_ONEDNN": "1"},
+)
+
+config_setting(
+    name = "rocm_with_onednn",
+    define_values = {"KL_BACKEND": "ROCM", "KL_ONEDNN": "1"},
+)
+
+CPU_KERNELS = glob(["src/kernels/cpu/**/*.cpp"])
+
 CORE_HEADERS = glob(["include/**/*.hpp"])
 
 CUDA_HEADERS = glob(["include/**/*.cuh"])
@@ -62,19 +74,26 @@ cc_library(
         "src/cnn/**/*.cpp",
         "src/core/**/*.cpp",
         "src/data/**/*.cpp",
-        "src/kernels/cpu/**/*.cpp",
         "src/ops/**/*.cpp",
         "src/third_party/**/*.cpp",
-    ]),
+    ]) + select({
+        ":cuda_with_onednn": CPU_KERNELS,
+        ":rocm_with_onednn": CPU_KERNELS,
+        ":cuda": [],
+        ":rocm": [],
+        "//conditions:default": CPU_KERNELS,
+    }),
     hdrs = CORE_HEADERS + ["third_party/stb_image.h"] + select({
         ":cuda": CUDA_HEADERS,
         ":rocm": ROCM_HEADERS,
         "//conditions:default": [],
     }),
     defines = select({
+        ":cuda_with_onednn": ["KL_ENABLE_CPU", "KL_ENABLE_CUDA"],
+        ":rocm_with_onednn": ["KL_ENABLE_CPU", "KL_ENABLE_ROCM"],
         ":cuda": ["KL_ENABLE_CUDA"],
         ":rocm": ["KL_ENABLE_ROCM"],
-        "//conditions:default": [],
+        "//conditions:default": ["KL_ENABLE_CPU"],
     }),
     includes = ["include", "third_party"],
     linkopts = ["-pthread"],

@@ -1,8 +1,11 @@
 #include <ops/conv2d.hpp>
 
+#include <backend/backend.hpp>
 #include <ops/validation/conv2d_validation.hpp>
 
+#if defined(KL_ENABLE_CPU)
 #include <kernels/cpu/conv2d/conv2d_cpu_float32_general.hpp>
+#endif
 
 #if defined(KL_ENABLE_CUDA)
 #include <kernels/cuda/conv2d/conv2d_cuda_float32_general.cuh>
@@ -11,8 +14,6 @@
 #if defined(KL_ENABLE_ROCM)
 #include <kernels/rocm/conv2d/conv2d_rocm_float32_general.hiph>
 #endif
-
-#include <stdexcept>
 
 namespace kl
 {
@@ -24,8 +25,10 @@ namespace kl
         Tensor &result,
         const Conv2dOptions &options)
     {
-        switch (input.device().type())
+        const DeviceType device_type = input.device().type();
+        switch (device_type)
         {
+#if defined(KL_ENABLE_CPU)
         case DeviceType::CPU:
             conv2d_cpu_float32_general(
                 input,
@@ -34,9 +37,10 @@ namespace kl
                 result,
                 options);
             return;
+#endif
 
-        case DeviceType::CUDA:
 #if defined(KL_ENABLE_CUDA)
+        case DeviceType::CUDA:
             conv2d_cuda_float32_general(
                 input,
                 kernels,
@@ -44,13 +48,10 @@ namespace kl
                 result,
                 options);
             return;
-#else
-            throw std::runtime_error(
-                "CUDA conv2d requested but CUDA backend is not enabled");
 #endif
 
-        case DeviceType::ROCM:
 #if defined(KL_ENABLE_ROCM)
+        case DeviceType::ROCM:
             conv2d_rocm_float32_general(
                 input,
                 kernels,
@@ -58,14 +59,10 @@ namespace kl
                 result,
                 options);
             return;
-#else
-            throw std::runtime_error(
-                "ROCm conv2d requested but ROCm backend is not enabled");
 #endif
 
         default:
-            throw std::runtime_error(
-                "unknown DeviceType in conv2d");
+            detail::throw_backend_unavailable(device_type, "conv2d");
         }
     }
 

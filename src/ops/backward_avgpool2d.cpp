@@ -1,8 +1,11 @@
 #include <ops/backward_avgpool2d.hpp>
 
+#include <backend/backend.hpp>
 #include <ops/validation/backward_avgpool2d_validation.hpp>
 
+#if defined(KL_ENABLE_CPU)
 #include <kernels/cpu/pooling/backward_avgpool2d_cpu_float32.hpp>
+#endif
 
 #if defined(KL_ENABLE_CUDA)
 #include <kernels/cuda/pooling/backward_avgpool2d_cuda_float32.cuh>
@@ -12,8 +15,6 @@
 #include <kernels/rocm/pooling/backward_avgpool2d_rocm_float32.hiph>
 #endif
 
-#include <stdexcept>
-
 namespace kl
 {
 
@@ -22,42 +23,38 @@ namespace kl
         Tensor &grad_input,
         const Pooling2dOptions &options)
     {
-        switch (grad_output.device().type())
+        const DeviceType device_type = grad_output.device().type();
+        switch (device_type)
         {
+#if defined(KL_ENABLE_CPU)
         case DeviceType::CPU:
             backward_avgpool2d_cpu_float32(
                 grad_output,
                 grad_input,
                 options);
             return;
+#endif
 
-        case DeviceType::CUDA:
 #if defined(KL_ENABLE_CUDA)
+        case DeviceType::CUDA:
             backward_avgpool2d_cuda_float32(
                 grad_output,
                 grad_input,
                 options);
             return;
-#else
-            throw std::runtime_error(
-                "CUDA backward_avgpool2d requested but CUDA backend is not enabled");
 #endif
 
-        case DeviceType::ROCM:
 #if defined(KL_ENABLE_ROCM)
+        case DeviceType::ROCM:
             backward_avgpool2d_rocm_float32(
                 grad_output,
                 grad_input,
                 options);
             return;
-#else
-            throw std::runtime_error(
-                "ROCm backward_avgpool2d requested but ROCm backend is not enabled");
 #endif
 
         default:
-            throw std::runtime_error(
-                "unknown DeviceType in backward_avgpool2d");
+            detail::throw_backend_unavailable(device_type, "backward_avgpool2d");
         }
     }
 

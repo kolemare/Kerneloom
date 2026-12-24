@@ -12,6 +12,21 @@ option(KL_ENABLE_ONEDNN "Enable oneDNN comparisons in CPU tests" OFF)
 option(KL_BUILD_APP "Build Kerneloom application binary" ON)
 option(KL_BUILD_TESTS "Build Kerneloom tests" OFF)
 
+set(KL_DEFAULT_CPU ON)
+if((KL_ENABLE_CUDA OR KL_ENABLE_ROCM) AND NOT (KL_ENABLE_CUDA AND KL_ENABLE_ROCM)
+        AND NOT (KL_BUILD_TESTS AND KL_ENABLE_ONEDNN))
+    set(KL_DEFAULT_CPU OFF)
+endif()
+option(KL_ENABLE_CPU "Enable CPU compute kernels" ${KL_DEFAULT_CPU})
+
+if(NOT (KL_ENABLE_CPU OR KL_ENABLE_CUDA OR KL_ENABLE_ROCM))
+    message(FATAL_ERROR "Enable at least one compute backend.")
+endif()
+
+if(KL_BUILD_TESTS AND KL_ENABLE_ONEDNN AND NOT KL_ENABLE_CPU)
+    message(FATAL_ERROR "The oneDNN test suites require KL_ENABLE_CPU=ON.")
+endif()
+
 list(APPEND CMAKE_MODULE_PATH
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake"
 )
@@ -19,20 +34,24 @@ list(APPEND CMAKE_MODULE_PATH
 file(GLOB_RECURSE KL_SOURCES CONFIGURE_DEPENDS
     src/core/*.cpp
     src/backend/*.cpp
-    src/backend/cpu/*.cpp
     src/cnn/*.cpp
     src/data/*.cpp
     src/ops/*.cpp
-    src/kernels/cpu/*.cpp
     src/third_party/*.cpp
 )
+
+if(KL_ENABLE_CPU)
+    file(GLOB_RECURSE KL_CPU_SOURCES CONFIGURE_DEPENDS src/kernels/cpu/*.cpp)
+    list(APPEND KL_SOURCES ${KL_CPU_SOURCES})
+    list(APPEND KL_BACKEND_DEFINITIONS KL_ENABLE_CPU)
+endif()
 
 if(KL_ENABLE_CUDA)
     set(CMAKE_CUDA_STANDARD 20)
     set(CMAKE_CUDA_STANDARD_REQUIRED ON)
     set(CMAKE_CUDA_EXTENSIONS OFF)
     enable_language(CUDA)
-    add_compile_definitions(KL_ENABLE_CUDA)
+    list(APPEND KL_BACKEND_DEFINITIONS KL_ENABLE_CUDA)
 
     file(GLOB_RECURSE KL_CUDA_SOURCES CONFIGURE_DEPENDS
         src/backend/cuda/*.cu
@@ -49,7 +68,7 @@ if(KL_ENABLE_ROCM)
     set(CMAKE_HIP_STANDARD_REQUIRED ON)
     set(CMAKE_HIP_EXTENSIONS OFF)
     enable_language(HIP)
-    add_compile_definitions(KL_ENABLE_ROCM)
+    list(APPEND KL_BACKEND_DEFINITIONS KL_ENABLE_ROCM)
 
     file(GLOB_RECURSE KL_ROCM_SOURCES CONFIGURE_DEPENDS
         src/backend/rocm/*.hip
@@ -65,6 +84,8 @@ add_library(kerneloom_lib
     ${KL_SOURCES}
 )
 
+target_compile_definitions(kerneloom_lib PUBLIC ${KL_BACKEND_DEFINITIONS})
+
 target_include_directories(kerneloom_lib PUBLIC
     include
     third_party
@@ -72,7 +93,7 @@ target_include_directories(kerneloom_lib PUBLIC
 
 if(KL_BUILD_APP)
     add_executable(kerneloom
-        tests/manual/test_dataloader_memory_budget.cpp
+        tests/manual/test_training.cpp
     )
 
     target_link_libraries(kerneloom PRIVATE

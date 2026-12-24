@@ -1,8 +1,11 @@
 #include <ops/backward_linear.hpp>
 
+#include <backend/backend.hpp>
 #include <ops/validation/backward_linear_validation.hpp>
 
+#if defined(KL_ENABLE_CPU)
 #include <kernels/cpu/linear/backward_linear_cpu_float32.hpp>
+#endif
 
 #if defined(KL_ENABLE_CUDA)
 #include <kernels/cuda/linear/backward_linear_cuda_float32.cuh>
@@ -11,8 +14,6 @@
 #if defined(KL_ENABLE_ROCM)
 #include <kernels/rocm/linear/backward_linear_rocm_float32.hiph>
 #endif
-
-#include <stdexcept>
 
 namespace kl
 {
@@ -25,8 +26,10 @@ namespace kl
         Tensor &grad_weights,
         Tensor *grad_bias)
     {
-        switch (input.device().type())
+        const DeviceType device_type = input.device().type();
+        switch (device_type)
         {
+#if defined(KL_ENABLE_CPU)
         case DeviceType::CPU:
             backward_linear_cpu_float32(
                 input,
@@ -36,9 +39,10 @@ namespace kl
                 grad_weights,
                 grad_bias);
             return;
+#endif
 
-        case DeviceType::CUDA:
 #if defined(KL_ENABLE_CUDA)
+        case DeviceType::CUDA:
             backward_linear_cuda_float32(
                 input,
                 weights,
@@ -47,13 +51,10 @@ namespace kl
                 grad_weights,
                 grad_bias);
             return;
-#else
-            throw std::runtime_error(
-                "CUDA backward_linear requested but CUDA backend is not enabled");
 #endif
 
-        case DeviceType::ROCM:
 #if defined(KL_ENABLE_ROCM)
+        case DeviceType::ROCM:
             backward_linear_rocm_float32(
                 input,
                 weights,
@@ -62,14 +63,10 @@ namespace kl
                 grad_weights,
                 grad_bias);
             return;
-#else
-            throw std::runtime_error(
-                "ROCm backward_linear requested but ROCm backend is not enabled");
 #endif
 
         default:
-            throw std::runtime_error(
-                "unknown DeviceType in backward_linear");
+            detail::throw_backend_unavailable(device_type, "backward_linear");
         }
     }
 

@@ -1,11 +1,14 @@
 #include <ops/backward_activation.hpp>
 
+#include <backend/backend.hpp>
 #include <ops/validation/backward_activation_validation.hpp>
 
+#if defined(KL_ENABLE_CPU)
 #include <kernels/cpu/activation/backward_relu_cpu_float32.hpp>
 #include <kernels/cpu/activation/backward_sigmoid_cpu_float32.hpp>
 #include <kernels/cpu/activation/backward_softmax_cpu_float32.hpp>
 #include <kernels/cpu/activation/backward_tanh_cpu_float32.hpp>
+#endif
 
 #if defined(KL_ENABLE_CUDA)
 #include <kernels/cuda/activation/backward_relu_cuda_float32.cuh>
@@ -31,8 +34,10 @@ namespace kl
         Tensor &grad,
         ActivationType type)
     {
-        switch (activation_output.device().type())
+        const DeviceType device_type = activation_output.device().type();
+        switch (device_type)
         {
+#if defined(KL_ENABLE_CPU)
         case DeviceType::CPU:
             switch (type)
             {
@@ -64,9 +69,10 @@ namespace kl
                 throw std::runtime_error(
                     "unknown ActivationType in CPU backward_activation");
             }
+#endif
 
-        case DeviceType::CUDA:
 #if defined(KL_ENABLE_CUDA)
+        case DeviceType::CUDA:
             switch (type)
             {
             case ActivationType::ReLU:
@@ -97,13 +103,10 @@ namespace kl
                 throw std::runtime_error(
                     "unknown ActivationType in CUDA backward_activation");
             }
-#else
-            throw std::runtime_error(
-                "CUDA backward_activation requested but CUDA backend is not enabled");
 #endif
 
-        case DeviceType::ROCM:
 #if defined(KL_ENABLE_ROCM)
+        case DeviceType::ROCM:
             switch (type)
             {
             case ActivationType::ReLU:
@@ -134,14 +137,10 @@ namespace kl
                 throw std::runtime_error(
                     "unknown ActivationType in ROCm backward_activation");
             }
-#else
-            throw std::runtime_error(
-                "ROCm backward_activation requested but ROCm backend is not enabled");
 #endif
 
         default:
-            throw std::runtime_error(
-                "unknown DeviceType in backward_activation");
+            detail::throw_backend_unavailable(device_type, "backward_activation");
         }
     }
 

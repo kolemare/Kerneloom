@@ -27,7 +27,7 @@ int main(int argc, char *argv[])
     try
     {
         const kl::Device device =
-            kl::default_device();
+            kl::device_from_command_line(argc, argv);
 
         kl::ImageDataset dataset("/home/marko/Projects/CNN-CPP/datasets/cifar10/training_set");
 

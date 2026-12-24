@@ -1,8 +1,11 @@
 #include <ops/mse_loss.hpp>
 
+#include <backend/backend.hpp>
 #include <ops/validation/mse_loss_validation.hpp>
 
+#if defined(KL_ENABLE_CPU)
 #include <kernels/cpu/losses/mse_loss_cpu_float32.hpp>
+#endif
 
 #if defined(KL_ENABLE_CUDA)
 #include <kernels/cuda/losses/mse_loss_cuda_float32.cuh>
@@ -11,8 +14,6 @@
 #if defined(KL_ENABLE_ROCM)
 #include <kernels/rocm/losses/mse_loss_rocm_float32.hiph>
 #endif
-
-#include <stdexcept>
 
 namespace kl
 {
@@ -38,8 +39,10 @@ namespace kl
         Reduction reduction,
         std::size_t valid_sample_count)
     {
-        switch (prediction.device().type())
+        const DeviceType device_type = prediction.device().type();
+        switch (device_type)
         {
+#if defined(KL_ENABLE_CPU)
         case DeviceType::CPU:
             mse_loss_cpu_float32(
                 prediction,
@@ -48,9 +51,10 @@ namespace kl
                 reduction,
                 valid_sample_count);
             return;
+#endif
 
-        case DeviceType::CUDA:
 #if defined(KL_ENABLE_CUDA)
+        case DeviceType::CUDA:
             mse_loss_cuda_float32(
                 prediction,
                 target,
@@ -58,13 +62,10 @@ namespace kl
                 reduction,
                 valid_sample_count);
             return;
-#else
-            throw std::runtime_error(
-                "CUDA mse_loss requested but CUDA backend is not enabled");
 #endif
 
-        case DeviceType::ROCM:
 #if defined(KL_ENABLE_ROCM)
+        case DeviceType::ROCM:
             mse_loss_rocm_float32(
                 prediction,
                 target,
@@ -72,14 +73,10 @@ namespace kl
                 reduction,
                 valid_sample_count);
             return;
-#else
-            throw std::runtime_error(
-                "ROCm mse_loss requested but ROCm backend is not enabled");
 #endif
 
         default:
-            throw std::runtime_error(
-                "unknown DeviceType in mse_loss");
+            detail::throw_backend_unavailable(device_type, "mse_loss");
         }
     }
 
