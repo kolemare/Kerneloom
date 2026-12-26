@@ -72,6 +72,7 @@ namespace kl::test::options::linear_forward
         Shape{"Very Wide Odd Output", 7, 17, 65537},
         Shape{"Batch One Large Features", 1, 4096, 4096},
         Shape{"Small Output Deep Reduction", 256, 4096, 256},
+        Shape{"Small Output Very Deep Reduction", 256, 16384, 256},
 
         // Exercise the GPU dispatch thresholds and the independent M, N, and K tails.
         Shape{"One Block Below Large Grid", 64, 32, 8128},

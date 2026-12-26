@@ -285,13 +285,17 @@ namespace kl
             }
         }
 
-        template <int features_per_tile>
+        template <int output_tile_size, int features_per_tile>
         __device__ __forceinline__ int shared_row_index(
             const int feature,
             const int row)
         {
+            constexpr int bank_rows =
+                output_tile_size < lds_bank_count
+                    ? output_tile_size
+                    : lds_bank_count;
             constexpr int rows_per_group =
-                lds_bank_count * 4 / features_per_tile;
+                bank_rows * 4 / features_per_tile;
 
             return row ^
                    ((feature / 4) * rows_per_group);
@@ -308,6 +312,7 @@ namespace kl
             const std::uint32_t row_count,
             const std::uint32_t input_features,
             const std::uint32_t feature_base,
+            const int tile_thread,
             float (&tile)
                 [features_per_tile]
                 [output_tile_size])
@@ -327,8 +332,7 @@ namespace kl
                  offset += threads)
             {
                 const int vector_index =
-                    static_cast<int>(threadIdx.x) +
-                    offset;
+                    tile_thread + offset;
 
                 const int row =
                     vector_index / vectors_per_row;
@@ -337,7 +341,7 @@ namespace kl
                     (vector_index % vectors_per_row) * 4;
 
                 const int shared_row =
-                    shared_row_index<features_per_tile>(
+                    shared_row_index<output_tile_size, features_per_tile>(
                         feature,
                         row);
 
@@ -392,7 +396,8 @@ namespace kl
             int rows_per_thread,
             int cols_per_thread,
             bool vectorized_io,
-            bool has_bias>
+            bool has_bias,
+            int feature_partitions>
         __global__ void linear_rocm_float32_swizzled_kernel(
             const float *__restrict__ input,
             const float *__restrict__ weights,
@@ -414,9 +419,12 @@ namespace kl
             constexpr int threads_per_output_row =
                 output_tile_size / cols_per_thread;
 
-            constexpr int threads =
+            constexpr int threads_per_partition =
                 (output_tile_size / rows_per_thread) *
                 threads_per_output_row;
+
+            constexpr int threads =
+                threads_per_partition * feature_partitions;
 
             constexpr int row_group_stride =
                 output_tile_size * 4 / rows_per_thread;
@@ -426,23 +434,35 @@ namespace kl
 
             static_assert(threads % 32 == 0);
             static_assert(threads <= 256);
+            static_assert(
+                feature_partitions == 1 ||
+                (vectorized_io && features_per_tile >= output_tile_size));
 
-            __shared__ __align__(16) float input_tile
+            __shared__ __align__(16) float input_tiles
+                [feature_partitions]
                 [features_per_tile]
                 [output_tile_size];
 
-            __shared__ __align__(16) float weight_tile
+            __shared__ __align__(16) float weight_tiles
+                [feature_partitions]
                 [features_per_tile]
                 [output_tile_size];
 
             const int thread =
                 static_cast<int>(threadIdx.x);
 
+            const int partition =
+                feature_partitions == 1 ? 0 : thread / threads_per_partition;
+            const int tile_thread =
+                feature_partitions == 1 ? thread : thread % threads_per_partition;
+            auto &input_tile = input_tiles[partition];
+            auto &weight_tile = weight_tiles[partition];
+
             const int row_start =
-                (thread / threads_per_output_row) * 4;
+                (tile_thread / threads_per_output_row) * 4;
 
             const int col_start =
-                (thread % threads_per_output_row) * 4;
+                (tile_thread % threads_per_output_row) * 4;
 
             const std::uint32_t batch_start =
                 blockIdx.y * output_tile_size;
@@ -450,36 +470,45 @@ namespace kl
             const std::uint32_t output_start =
                 blockIdx.x * output_tile_size;
 
+            const std::uint32_t features_per_partition =
+                input_features / feature_partitions;
+            const std::uint32_t feature_start =
+                partition * features_per_partition;
+            const std::uint32_t feature_end =
+                feature_start + features_per_partition;
+
             float sums
                 [rows_per_thread]
                 [cols_per_thread] = {};
 
-            for (std::uint32_t feature_base = 0;
-                 feature_base < input_features;
+            for (std::uint32_t feature_base = feature_start;
+                 feature_base < feature_end;
                  feature_base += features_per_tile)
             {
                 load_swizzled_tile<
                     output_tile_size,
                     features_per_tile,
-                    threads,
+                    threads_per_partition,
                     vectorized_io>(
                     input,
                     batch_start,
                     batch_size,
                     input_features,
                     feature_base,
+                    tile_thread,
                     input_tile);
 
                 load_swizzled_tile<
                     output_tile_size,
                     features_per_tile,
-                    threads,
+                    threads_per_partition,
                     vectorized_io>(
                     weights,
                     output_start,
                     output_features,
                     input_features,
                     feature_base,
+                    tile_thread,
                     weight_tile);
 
                 __syncthreads();
@@ -498,7 +527,7 @@ namespace kl
                          row += 4)
                     {
                         const int index =
-                            shared_row_index<features_per_tile>(
+                            shared_row_index<output_tile_size, features_per_tile>(
                                 k,
                                 row_start +
                                     (row / 4) * row_group_stride);
@@ -526,7 +555,7 @@ namespace kl
                          col += 4)
                     {
                         const int index =
-                            shared_row_index<features_per_tile>(
+                            shared_row_index<output_tile_size, features_per_tile>(
                                 k,
                                 col_start +
                                     (col / 4) * col_group_stride);
@@ -569,7 +598,42 @@ namespace kl
                 __syncthreads();
             }
 
-            if constexpr (vectorized_io)
+            if constexpr (feature_partitions > 1)
+            {
+                // Reuse the LDS input tiles to hold the partial output tiles.
+#pragma unroll
+                for (int row = 0; row < rows_per_thread; ++row)
+                {
+                    const int tile_row = row_start + row % 4 + (row / 4) * row_group_stride;
+#pragma unroll
+                    for (int col = 0; col < cols_per_thread; ++col)
+                    {
+                        const int tile_col = col_start + col % 4 + (col / 4) * col_group_stride;
+                        input_tile[tile_row][tile_col] = sums[row][col];
+                    }
+                }
+                __syncthreads();
+
+                for (int index = thread; index < output_tile_size * output_tile_size; index += threads)
+                {
+                    const int row = index / output_tile_size;
+                    const int col = index % output_tile_size;
+                    float value = input_tiles[0][row][col];
+#pragma unroll
+                    for (int part = 1; part < feature_partitions; ++part)
+                    {
+                        value += input_tiles[part][row][col];
+                    }
+
+                    const std::uint32_t output = output_start + col;
+                    if constexpr (has_bias)
+                    {
+                        value += bias[output];
+                    }
+                    result[static_cast<std::size_t>(batch_start + row) * output_features + output] = value;
+                }
+            }
+            else if constexpr (vectorized_io)
             {
 #pragma unroll
                 for (int col = 0;
@@ -682,7 +746,8 @@ namespace kl
             int features_per_tile,
             int rows_per_thread,
             int cols_per_thread,
-            bool vectorized_io>
+            bool vectorized_io,
+            int feature_partitions = 1>
         void launch_swizzled_linear_kernel(
             const float *input,
             const float *weights,
@@ -694,7 +759,8 @@ namespace kl
         {
             constexpr int threads =
                 (output_tile_size / rows_per_thread) *
-                (output_tile_size / cols_per_thread);
+                (output_tile_size / cols_per_thread) *
+                feature_partitions;
 
             const dim3 block(threads);
 
@@ -716,7 +782,8 @@ namespace kl
                             rows_per_thread,
                             cols_per_thread,
                             vectorized_io,
-                            true>),
+                            true,
+                            feature_partitions>),
                     grid,
                     block,
                     0,
@@ -739,7 +806,8 @@ namespace kl
                             rows_per_thread,
                             cols_per_thread,
                             vectorized_io,
-                            false>),
+                            false,
+                            feature_partitions>),
                     grid,
                     block,
                     0,
@@ -792,6 +860,8 @@ namespace kl
         auto *result_data =
             static_cast<float *>(result.data());
 
+        constexpr int small_outputs_per_thread = 2;
+        constexpr int small_tile_size = block_size * small_outputs_per_thread;
         constexpr int large_outputs_per_thread = 4;
 
         constexpr int large_tile_size =
@@ -838,7 +908,62 @@ namespace kl
             output_features % large_tile_size == 0 &&
             input_features % feature_tile_size == 0;
 
-        if (can_vectorize)
+        constexpr int partitioned_output_tile_size = 16;
+        constexpr int partitioned_feature_tile_size = 16;
+        constexpr int feature_partitions = 16;
+        constexpr std::uint64_t max_small_tile_count = 128;
+        const auto small_tile_count =
+            static_cast<std::uint64_t>(divide_up(batch_size, small_tile_size)) *
+            divide_up(output_features, small_tile_size);
+        if (input_features >= 4096 &&
+            aligned_addresses &&
+            batch_size % partitioned_output_tile_size == 0 &&
+            output_features % partitioned_output_tile_size == 0 &&
+            input_features % (partitioned_feature_tile_size * feature_partitions) == 0 &&
+            small_tile_count <= max_small_tile_count)
+        {
+            constexpr int wide_feature_partitions = 4;
+            constexpr std::uint64_t min_reuse_tile_count = 64;
+            if (input_features >= 16384 &&
+                small_tile_count >= min_reuse_tile_count &&
+                batch_size % small_tile_size == 0 &&
+                output_features % small_tile_size == 0)
+            {
+                // Wider tiles reuse more operands while keeping the same LDS footprint.
+                launch_swizzled_linear_kernel<
+                    small_tile_size,
+                    feature_tile_size,
+                    4,
+                    4,
+                    true,
+                    wide_feature_partitions>(
+                    input_data,
+                    weights_data,
+                    bias_data,
+                    result_data,
+                    batch_size,
+                    input_features,
+                    output_features);
+            }
+            else
+            {
+                launch_swizzled_linear_kernel<
+                    partitioned_output_tile_size,
+                    partitioned_feature_tile_size,
+                    4,
+                    4,
+                    true,
+                    feature_partitions>(
+                    input_data,
+                    weights_data,
+                    bias_data,
+                    result_data,
+                    batch_size,
+                    input_features,
+                    output_features);
+            }
+        }
+        else if (can_vectorize)
         {
             if (input_features >= 8192 &&
                 has_wide_grid &&
@@ -906,7 +1031,7 @@ namespace kl
         }
         else
         {
-            launch_linear_kernel<2>(
+            launch_linear_kernel<small_outputs_per_thread>(
                 input_data,
                 weights_data,
                 bias_data,
