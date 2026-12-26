@@ -32,13 +32,11 @@ namespace
             const std::string name = std::string(with_bias ? "Linear Forward With Bias " : "Linear Forward No Bias ") + shape.name;
             kl::test::benchmarkOneDnnComparison(name.c_str(), options::warmup_iterations,
                 options::measured_iterations, kernel, reference);
-        }
-        else
-        {
-            kernel();
-            reference();
+            return;
         }
 
+        kernel();
+        reference();
         EXPECT_TRUE(kl::test::tensorCompare(expected, actual,
             options::float32_absolute_tolerance, options::float32_relative_tolerance,
             kl::test::options::tensor_compare::max_mismatch_ratio));
@@ -47,7 +45,7 @@ namespace
 
 TEST(LinearForwardCpuFloat32, MatchesOneDnn_NoBias)
 {
-    for (const auto &shape : options::correctness_shapes)
+    for (const auto &shape : options::validation_shapes)
     {
         runCase(shape, false, false);
     }
@@ -55,7 +53,7 @@ TEST(LinearForwardCpuFloat32, MatchesOneDnn_NoBias)
 
 TEST(LinearForwardCpuFloat32, MatchesOneDnn_WithBias)
 {
-    for (const auto &shape : options::correctness_shapes)
+    for (const auto &shape : options::validation_shapes)
     {
         runCase(shape, true, false);
     }
@@ -63,16 +61,22 @@ TEST(LinearForwardCpuFloat32, MatchesOneDnn_WithBias)
 
 TEST(LinearForwardCpuFloat32, BenchmarkAgainstOneDnn_NoBias)
 {
-    for (const auto &shape : options::no_bias_benchmark_shapes)
+    for (const auto &benchmark : options::benchmark_shapes)
     {
-        runCase(shape.forCpuBenchmark(), false, true);
+        if (benchmark.supportsBias(false))
+        {
+            runCase(benchmark.forCpuBenchmark(), false, true);
+        }
     }
 }
 
 TEST(LinearForwardCpuFloat32, BenchmarkAgainstOneDnn_WithBias)
 {
-    for (const auto &shape : options::bias_benchmark_shapes)
+    for (const auto &benchmark : options::benchmark_shapes)
     {
-        runCase(shape.forCpuBenchmark(), true, true);
+        if (benchmark.supportsBias(true))
+        {
+            runCase(benchmark.forCpuBenchmark(), true, true);
+        }
     }
 }

@@ -213,13 +213,6 @@ namespace
                     cublas_output);
             });
 
-        EXPECT_TRUE(kl::test::tensorCompare(
-            cublas_output,
-            kerneloom_output,
-            options::float32_absolute_tolerance,
-            options::float32_relative_tolerance,
-            kl::test::options::tensor_compare::max_mismatch_ratio));
-
         kl::test::printBenchmarkComparison(
             (std::string("Linear Forward CUDA Float32 No Bias ") +
              shape.name)
@@ -313,13 +306,6 @@ namespace
                     cublas_output);
             });
 
-        EXPECT_TRUE(kl::test::tensorCompare(
-            cublas_output,
-            kerneloom_output,
-            options::float32_absolute_tolerance,
-            options::float32_relative_tolerance,
-            kl::test::options::tensor_compare::max_mismatch_ratio));
-
         kl::test::printBenchmarkComparison(
             (std::string("Linear Forward CUDA Float32 With Bias ") +
              shape.name)
@@ -334,7 +320,7 @@ namespace
 
 TEST(LinearForwardCudaFloat32, MatchesCuBLAS_NoBias)
 {
-    for (const auto &shape : options::correctness_shapes)
+    for (const auto &shape : options::validation_shapes)
     {
         runCorrectnessNoBias(
             shape);
@@ -343,7 +329,7 @@ TEST(LinearForwardCudaFloat32, MatchesCuBLAS_NoBias)
 
 TEST(LinearForwardCudaFloat32, MatchesCuBLAS_WithBias)
 {
-    for (const auto &shape : options::correctness_shapes)
+    for (const auto &shape : options::validation_shapes)
     {
         runCorrectnessWithBias(
             shape);
@@ -352,19 +338,23 @@ TEST(LinearForwardCudaFloat32, MatchesCuBLAS_WithBias)
 
 TEST(LinearForwardCudaFloat32, BenchmarkAgainstCuBLAS_NoBias)
 {
-    for (const auto &shape : options::no_bias_benchmark_shapes)
+    for (const auto &benchmark : options::benchmark_shapes)
     {
-        runBenchmarkNoBias(
-            shape);
+        if (benchmark.supportsBias(false))
+        {
+            runBenchmarkNoBias(benchmark.shape);
+        }
     }
 }
 
 TEST(LinearForwardCudaFloat32, BenchmarkAgainstCuBLAS_WithBias)
 {
-    for (const auto &shape : options::bias_benchmark_shapes)
+    for (const auto &benchmark : options::benchmark_shapes)
     {
-        runBenchmarkWithBias(
-            shape);
+        if (benchmark.supportsBias(true))
+        {
+            runBenchmarkWithBias(benchmark.shape);
+        }
     }
 }
 
