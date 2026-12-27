@@ -89,12 +89,15 @@ namespace kl::test::options::conv2d_forward
         Shape{"Deep Pointwise Reduction", 2, 2049, 7, {3, 5}, {1, 1}},
         Shape{"Large Filter", 2, 7, 9, {23, 31}, {11, 9}, {2, 1}, {5, 4}},
         Shape{"65535 Output Planes", 255, 1, 257, {1, 1}, {1, 1}},
+        Shape{"65536 Output Planes", 256, 1, 256, {1, 1}, {1, 1}},
 
         // Representative CNN layers.
         Shape{"CNN 32x32 Valid Convolution", 8, 3, 32, {32, 32}, {3, 3}},
         Shape{"ResNet 7x7 Stem", 1, 3, 64, {224, 224}, {7, 7}, {2, 2}, {3, 3}},
         Shape{"ResNet 3x3 Block", 1, 64, 64, {56, 56}, {3, 3}, {1, 1}, {1, 1}},
+        Shape{"ResNet 3x3 Downsample With Spatial Tails", 2, 128, 128, {29, 33}, {3, 3}, {2, 2}, {1, 1}},
         Shape{"ResNet 1x1 Expansion", 1, 64, 256, {56, 56}, {1, 1}},
+        Shape{"Batched Strided Pointwise With Channel Tails", 3, 65, 67, {13, 13}, {1, 1}, {2, 2}},
     };
 
     inline constexpr std::array benchmark_shapes{
@@ -107,11 +110,41 @@ namespace kl::test::options::conv2d_forward
         // ResNet inference and training shapes.
         BenchmarkCase{{"ResNet 7x7 Stem Batch 1", 1, 3, 64, {224, 224}, {7, 7}, {2, 2}, {3, 3}}, BenchmarkBias::Without},
         BenchmarkCase{{"ResNet 7x7 Stem Batch 32", 32, 3, 64, {224, 224}, {7, 7}, {2, 2}, {3, 3}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 7x7 Stem Batch 64", 64, 3, 64, {224, 224}, {7, 7}, {2, 2}, {3, 3}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 7x7 Stem Batch 128", 128, 3, 64, {224, 224}, {7, 7}, {2, 2}, {3, 3}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 7x7 Stem Batch 256", 256, 3, 64, {224, 224}, {7, 7}, {2, 2}, {3, 3}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 7x7 Stem Batch 512", 512, 3, 64, {224, 224}, {7, 7}, {2, 2}, {3, 3}}, BenchmarkBias::Without},
+
         BenchmarkCase{{"ResNet 3x3 Block Batch 1", 1, 64, 64, {56, 56}, {3, 3}, {1, 1}, {1, 1}}, BenchmarkBias::Without},
         BenchmarkCase{{"ResNet 3x3 Block Batch 32", 32, 64, 64, {56, 56}, {3, 3}, {1, 1}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 3x3 Block Batch 64", 64, 64, 64, {56, 56}, {3, 3}, {1, 1}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 3x3 Block Batch 128", 128, 64, 64, {56, 56}, {3, 3}, {1, 1}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 3x3 Block Batch 256", 256, 64, 64, {56, 56}, {3, 3}, {1, 1}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 3x3 Block Batch 512", 512, 64, 64, {56, 56}, {3, 3}, {1, 1}, {1, 1}}, BenchmarkBias::Without},
+
+        BenchmarkCase{{"ResNet 3x3 Downsample Batch 1", 1, 128, 128, {56, 56}, {3, 3}, {2, 2}, {1, 1}}, BenchmarkBias::Without},
         BenchmarkCase{{"ResNet 3x3 Downsample", 8, 128, 128, {56, 56}, {3, 3}, {2, 2}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 3x3 Downsample Batch 32", 32, 128, 128, {56, 56}, {3, 3}, {2, 2}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 3x3 Downsample Batch 64", 64, 128, 128, {56, 56}, {3, 3}, {2, 2}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 3x3 Downsample Batch 128", 128, 128, 128, {56, 56}, {3, 3}, {2, 2}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 3x3 Downsample Batch 256", 256, 128, 128, {56, 56}, {3, 3}, {2, 2}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 3x3 Downsample Batch 512", 512, 128, 128, {56, 56}, {3, 3}, {2, 2}, {1, 1}}, BenchmarkBias::Without},
+
+        BenchmarkCase{{"ResNet 1x1 Expansion Batch 1", 1, 64, 256, {56, 56}, {1, 1}}, BenchmarkBias::Without},
         BenchmarkCase{{"ResNet 1x1 Expansion", 8, 64, 256, {56, 56}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 1x1 Expansion Batch 32", 32, 64, 256, {56, 56}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 1x1 Expansion Batch 64", 64, 64, 256, {56, 56}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 1x1 Expansion Batch 128", 128, 64, 256, {56, 56}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 1x1 Expansion Batch 256", 256, 64, 256, {56, 56}, {1, 1}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 1x1 Expansion Batch 512", 512, 64, 256, {56, 56}, {1, 1}}, BenchmarkBias::Without},
+
+        BenchmarkCase{{"ResNet 1x1 Shortcut Projection Batch 1", 1, 1024, 2048, {14, 14}, {1, 1}, {2, 2}}, BenchmarkBias::Without},
         BenchmarkCase{{"ResNet 1x1 Shortcut Projection", 8, 1024, 2048, {14, 14}, {1, 1}, {2, 2}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 1x1 Shortcut Projection Batch 32", 32, 1024, 2048, {14, 14}, {1, 1}, {2, 2}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 1x1 Shortcut Projection Batch 64", 64, 1024, 2048, {14, 14}, {1, 1}, {2, 2}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 1x1 Shortcut Projection Batch 128", 128, 1024, 2048, {14, 14}, {1, 1}, {2, 2}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 1x1 Shortcut Projection Batch 256", 256, 1024, 2048, {14, 14}, {1, 1}, {2, 2}}, BenchmarkBias::Without},
+        BenchmarkCase{{"ResNet 1x1 Shortcut Projection Batch 512", 512, 1024, 2048, {14, 14}, {1, 1}, {2, 2}}, BenchmarkBias::Without},
 
         // Stress the spatial, channel, batch, and filter dimensions without comparing large outputs.
         BenchmarkCase{{"Strided Rectangular Convolution", 4, 33, 65, {97, 257}, {3, 7}, {2, 3}, {1, 3}}, BenchmarkBias::Both},

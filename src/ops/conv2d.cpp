@@ -12,7 +12,7 @@
 #endif
 
 #if defined(KL_ENABLE_ROCM)
-#include <kernels/rocm/conv2d/conv2d_rocm_float32_general.hiph>
+#include <kernels/rocm/conv2d/conv2d_rocm_float32_tiled.hiph>
 #endif
 
 namespace kl
@@ -52,7 +52,7 @@ namespace kl
 
 #if defined(KL_ENABLE_ROCM)
         case DeviceType::ROCM:
-            conv2d_rocm_float32_general(
+            conv2d_rocm_float32_tiled(
                 input,
                 kernels,
                 bias,

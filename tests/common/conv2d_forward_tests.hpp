@@ -36,9 +36,14 @@ namespace kl::test::conv2d_forward
         {
             for (const auto &shape : cases::validation_shapes)
             {
-                SCOPED_TRACE(shape.name);
-                ASSERT_NO_THROW(runCase(shape, with_bias, false));
+                compare(shape, with_bias);
             }
+        }
+
+        void compare(const cases::Shape &shape, bool with_bias) const
+        {
+            SCOPED_TRACE(shape.name);
+            ASSERT_NO_THROW(runCase(shape, with_bias, false));
         }
 
         void benchmark(std::span<const cases::BenchmarkCase> benchmarks, bool with_bias) const

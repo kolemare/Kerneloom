@@ -1,5 +1,5 @@
-#ifndef KL_CONV2D_ROCM_FLOAT32_GENERAL_HIPH
-#define KL_CONV2D_ROCM_FLOAT32_GENERAL_HIPH
+#ifndef KL_CONV2D_ROCM_FLOAT32_TILED_HIPH
+#define KL_CONV2D_ROCM_FLOAT32_TILED_HIPH
 
 #include <cnn/options/conv2d_options.hpp>
 #include <core/tensor.hpp>
@@ -7,7 +7,7 @@
 namespace kl
 {
 
-    void conv2d_rocm_float32_general(
+    void conv2d_rocm_float32_tiled(
         const Tensor &input,
         const Tensor &kernels,
         const Tensor *bias,
@@ -16,4 +16,4 @@ namespace kl
 
 }
 
-#endif // KL_CONV2D_ROCM_FLOAT32_GENERAL_HIPH
+#endif // KL_CONV2D_ROCM_FLOAT32_TILED_HIPH

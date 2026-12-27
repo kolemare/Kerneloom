@@ -2,6 +2,7 @@
 
 #include <cuda_runtime.h>
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 
@@ -42,72 +43,76 @@ namespace kl
             const std::size_t ow = blockIdx.x * blockDim.x + threadIdx.x;
             const std::size_t oh = blockIdx.y * blockDim.y + threadIdx.y;
 
-            const std::size_t nk = blockIdx.z;
-            const std::size_t n = nk / K;
-            const std::size_t k = nk % K;
-
             if (oh >= OH || ow >= OW)
             {
                 return;
             }
 
-            float sum = 0.0f;
-
-            if (use_bias && bias != nullptr)
+            // Each block can visit more output planes than fit in the launch grid.
+            const std::size_t output_planes = N * K;
+            for (std::size_t nk = blockIdx.z; nk < output_planes; nk += gridDim.z)
             {
-                sum = bias[k];
-            }
+                const std::size_t n = nk / K;
+                const std::size_t k = nk % K;
 
-            for (std::size_t c = 0; c < C; ++c)
-            {
-                for (std::size_t r = 0; r < R; ++r)
+                float sum = 0.0f;
+
+                if (use_bias && bias != nullptr)
                 {
-                    const long ih =
-                        static_cast<long>(oh * stride_h) +
-                        static_cast<long>(r) -
-                        static_cast<long>(padding_h);
+                    sum = bias[k];
+                }
 
-                    if (ih < 0 || ih >= static_cast<long>(H))
+                for (std::size_t c = 0; c < C; ++c)
+                {
+                    for (std::size_t r = 0; r < R; ++r)
                     {
-                        continue;
-                    }
+                        const long ih =
+                            static_cast<long>(oh * stride_h) +
+                            static_cast<long>(r) -
+                            static_cast<long>(padding_h);
 
-                    for (std::size_t s = 0; s < S; ++s)
-                    {
-                        const long iw =
-                            static_cast<long>(ow * stride_w) +
-                            static_cast<long>(s) -
-                            static_cast<long>(padding_w);
-
-                        if (iw < 0 || iw >= static_cast<long>(W))
+                        if (ih < 0 || ih >= static_cast<long>(H))
                         {
                             continue;
                         }
 
-                        const std::size_t input_index =
-                            n * C * H * W +
-                            c * H * W +
-                            static_cast<std::size_t>(ih) * W +
-                            static_cast<std::size_t>(iw);
+                        for (std::size_t s = 0; s < S; ++s)
+                        {
+                            const long iw =
+                                static_cast<long>(ow * stride_w) +
+                                static_cast<long>(s) -
+                                static_cast<long>(padding_w);
 
-                        const std::size_t kernel_index =
-                            k * C * R * S +
-                            c * R * S +
-                            r * S +
-                            s;
+                            if (iw < 0 || iw >= static_cast<long>(W))
+                            {
+                                continue;
+                            }
 
-                        sum += input[input_index] * kernels[kernel_index];
+                            const std::size_t input_index =
+                                n * C * H * W +
+                                c * H * W +
+                                static_cast<std::size_t>(ih) * W +
+                                static_cast<std::size_t>(iw);
+
+                            const std::size_t kernel_index =
+                                k * C * R * S +
+                                c * R * S +
+                                r * S +
+                                s;
+
+                            sum += input[input_index] * kernels[kernel_index];
+                        }
                     }
                 }
+
+                const std::size_t result_index =
+                    n * K * OH * OW +
+                    k * OH * OW +
+                    oh * OW +
+                    ow;
+
+                result[result_index] = sum;
             }
-
-            const std::size_t result_index =
-                n * K * OH * OW +
-                k * OH * OW +
-                oh * OW +
-                ow;
-
-            result[result_index] = sum;
         }
 
     }
@@ -146,12 +151,13 @@ namespace kl
         const bool use_bias = options.use_bias && bias_data != nullptr;
 
         constexpr int block_size = 16;
+        constexpr std::size_t max_grid_z = 65535;
 
         dim3 block(block_size, block_size);
         dim3 grid(
             static_cast<unsigned int>((OW + block_size - 1) / block_size),
             static_cast<unsigned int>((OH + block_size - 1) / block_size),
-            static_cast<unsigned int>(N * K));
+            static_cast<unsigned int>(std::min(N * K, max_grid_z)));
 
         conv2d_cuda_float32_general_kernel<<<grid, block>>>(
             input_data,
