@@ -85,6 +85,20 @@ namespace kl::test::options::linear_forward
         Shape{"Wide Tile Reduction Tail", 1024, 65, 2048},
         Shape{"Wide Tile Outer Product", 1025, 1, 1921},
         Shape{"Wide Tile Deep Aligned Reduction", 1024, 8192, 2048},
+
+        // ResNet ImageNet classifiers.
+        Shape{"ResNet-18/34 Classifier Batch 1", 1, 512, 1000},
+        Shape{"ResNet-18/34 Classifier Batch 32", 32, 512, 1000},
+        Shape{"ResNet-18/34 Classifier Batch 64", 64, 512, 1000},
+        Shape{"ResNet-18/34 Classifier Batch 128", 128, 512, 1000},
+        Shape{"ResNet-18/34 Classifier Batch 256", 256, 512, 1000},
+        Shape{"ResNet-18/34 Classifier Batch 512", 512, 512, 1000},
+        Shape{"ResNet-50/101/152 Classifier Batch 1", 1, 2048, 1000},
+        Shape{"ResNet-50/101/152 Classifier Batch 32", 32, 2048, 1000},
+        Shape{"ResNet-50/101/152 Classifier Batch 64", 64, 2048, 1000},
+        Shape{"ResNet-50/101/152 Classifier Batch 128", 128, 2048, 1000},
+        Shape{"ResNet-50/101/152 Classifier Batch 256", 256, 2048, 1000},
+        Shape{"ResNet-50/101/152 Classifier Batch 512", 512, 2048, 1000},
     };
 
     // Timing-only workloads. The optional last value caps M on CPU.
@@ -114,6 +128,20 @@ namespace kl::test::options::linear_forward
         BenchmarkCase{{"Bias Tall Batch", 4096, 512, 4096}, BenchmarkBias::With},
         BenchmarkCase{{"Bias Add Large", 28672, 512, 32768}, BenchmarkBias::With, 8192},
         BenchmarkCase{{"Bias Add Odd", 28673, 513, 32769}, BenchmarkBias::With, 8193},
+
+        // ResNet ImageNet classifiers.
+        BenchmarkCase{{"ResNet-18/34 Classifier Batch 1", 1, 512, 1000}, BenchmarkBias::With},
+        BenchmarkCase{{"ResNet-18/34 Classifier Batch 32", 32, 512, 1000}, BenchmarkBias::With},
+        BenchmarkCase{{"ResNet-18/34 Classifier Batch 64", 64, 512, 1000}, BenchmarkBias::With},
+        BenchmarkCase{{"ResNet-18/34 Classifier Batch 128", 128, 512, 1000}, BenchmarkBias::With},
+        BenchmarkCase{{"ResNet-18/34 Classifier Batch 256", 256, 512, 1000}, BenchmarkBias::With},
+        BenchmarkCase{{"ResNet-18/34 Classifier Batch 512", 512, 512, 1000}, BenchmarkBias::With},
+        BenchmarkCase{{"ResNet-50/101/152 Classifier Batch 1", 1, 2048, 1000}, BenchmarkBias::With},
+        BenchmarkCase{{"ResNet-50/101/152 Classifier Batch 32", 32, 2048, 1000}, BenchmarkBias::With},
+        BenchmarkCase{{"ResNet-50/101/152 Classifier Batch 64", 64, 2048, 1000}, BenchmarkBias::With},
+        BenchmarkCase{{"ResNet-50/101/152 Classifier Batch 128", 128, 2048, 1000}, BenchmarkBias::With},
+        BenchmarkCase{{"ResNet-50/101/152 Classifier Batch 256", 256, 2048, 1000}, BenchmarkBias::With},
+        BenchmarkCase{{"ResNet-50/101/152 Classifier Batch 512", 512, 2048, 1000}, BenchmarkBias::With},
     };
 
     inline constexpr double float32_absolute_tolerance =
