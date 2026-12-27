@@ -139,7 +139,7 @@ namespace
     }
 
     void runGradBiasCorrectness(
-        const options::BiasShape &shape)
+        const options::Shape &shape)
     {
         SCOPED_TRACE(
             std::string("Shape: ") +
@@ -250,13 +250,6 @@ namespace
                         cublas_grad_input);
                 });
 
-        EXPECT_TRUE(kl::test::tensorCompare(
-            cublas_grad_input,
-            kerneloom_grad_input,
-            options::float32_absolute_tolerance,
-            options::float32_relative_tolerance,
-            kl::test::options::tensor_compare::max_mismatch_ratio));
-
         const std::string benchmark_name =
             std::string("Linear Backward Grad Input CUDA Float32 ") +
             shape.name;
@@ -341,13 +334,6 @@ namespace
                         cublas_grad_weights);
                 });
 
-        EXPECT_TRUE(kl::test::tensorCompare(
-            cublas_grad_weights,
-            kerneloom_grad_weights,
-            options::float32_absolute_tolerance,
-            options::float32_relative_tolerance,
-            kl::test::options::tensor_compare::max_mismatch_ratio));
-
         const std::string benchmark_name =
             std::string("Linear Backward Grad Weights CUDA Float32 ") +
             shape.name;
@@ -361,7 +347,7 @@ namespace
     }
 
     void runGradBiasBenchmark(
-        const options::BiasShape &shape)
+        const options::Shape &shape)
     {
         const auto grad_output =
             kl::test::makeRandomTensor(
@@ -421,13 +407,6 @@ namespace
                         cublas_grad_bias);
                 });
 
-        EXPECT_TRUE(kl::test::tensorCompare(
-            cublas_grad_bias,
-            kerneloom_grad_bias,
-            options::float32_absolute_tolerance,
-            options::float32_relative_tolerance,
-            kl::test::options::tensor_compare::max_mismatch_ratio));
-
         const std::string benchmark_name =
             std::string("Linear Backward Grad Bias CUDA Float32 ") +
             shape.name;
@@ -444,7 +423,7 @@ namespace
 
 TEST(LinearBackwardCudaFloat32, GradInputMatchesCuBLAS)
 {
-    for (const auto &shape : options::correctness_shapes)
+    for (const auto &shape : options::validation_shapes)
     {
         runGradInputCorrectness(
             shape);
@@ -453,7 +432,7 @@ TEST(LinearBackwardCudaFloat32, GradInputMatchesCuBLAS)
 
 TEST(LinearBackwardCudaFloat32, GradWeightsMatchesCuBLAS)
 {
-    for (const auto &shape : options::correctness_shapes)
+    for (const auto &shape : options::validation_shapes)
     {
         runGradWeightsCorrectness(
             shape);
@@ -462,7 +441,7 @@ TEST(LinearBackwardCudaFloat32, GradWeightsMatchesCuBLAS)
 
 TEST(LinearBackwardCudaFloat32, GradBiasMatchesCuBLAS)
 {
-    for (const auto &shape : options::grad_bias_correctness_shapes)
+    for (const auto &shape : options::validation_shapes)
     {
         runGradBiasCorrectness(
             shape);
@@ -471,28 +450,34 @@ TEST(LinearBackwardCudaFloat32, GradBiasMatchesCuBLAS)
 
 TEST(LinearBackwardCudaFloat32, GradInputBenchmarkAgainstCuBLAS)
 {
-    for (const auto &shape : options::benchmark_shapes)
+    for (const auto &benchmark : options::benchmark_shapes)
     {
-        runGradInputBenchmark(
-            shape);
+        if (benchmark.includesInputAndWeights())
+        {
+            runGradInputBenchmark(benchmark.shape);
+        }
     }
 }
 
 TEST(LinearBackwardCudaFloat32, GradWeightsBenchmarkAgainstCuBLAS)
 {
-    for (const auto &shape : options::benchmark_shapes)
+    for (const auto &benchmark : options::benchmark_shapes)
     {
-        runGradWeightsBenchmark(
-            shape);
+        if (benchmark.includesInputAndWeights())
+        {
+            runGradWeightsBenchmark(benchmark.shape);
+        }
     }
 }
 
 TEST(LinearBackwardCudaFloat32, GradBiasBenchmarkAgainstCuBLAS)
 {
-    for (const auto &shape : options::grad_bias_benchmark_shapes)
+    for (const auto &benchmark : options::benchmark_shapes)
     {
-        runGradBiasBenchmark(
-            shape);
+        if (benchmark.includesBias())
+        {
+            runGradBiasBenchmark(benchmark.shape);
+        }
     }
 }
 

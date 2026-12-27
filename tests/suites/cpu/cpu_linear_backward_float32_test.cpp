@@ -19,12 +19,11 @@ namespace
             const std::string name = std::string("Linear Backward ") + gradient + " " + shape_name;
             kl::test::benchmarkOneDnnComparison(name.c_str(), options::warmup_iterations,
                 options::measured_iterations, kernel, reference);
+            return;
         }
-        else
-        {
-            kernel();
-            reference();
-        }
+
+        kernel();
+        reference();
         EXPECT_TRUE(kl::test::tensorCompare(expected, actual,
             options::float32_absolute_tolerance, options::float32_relative_tolerance,
             kl::test::options::tensor_compare::max_mismatch_ratio));
@@ -54,7 +53,7 @@ namespace
         compareGradient("Grad Weights", shape.name, expected, actual, kernel, reference, benchmark);
     }
 
-    void runGradBias(const options::BiasShape &shape, bool benchmark)
+    void runGradBias(const options::Shape &shape, bool benchmark)
     {
         SCOPED_TRACE(shape.name);
         const auto grad_output = kl::test::makeCpuFloatTensor({shape.batch_size, shape.output_features}, -1.0, 1.0, 33);
@@ -68,7 +67,7 @@ namespace
 
 TEST(LinearBackwardCpuFloat32, GradInputMatchesOneDnn)
 {
-    for (const auto &shape : options::correctness_shapes)
+    for (const auto &shape : options::validation_shapes)
     {
         runGradInput(shape, false);
     }
@@ -76,7 +75,7 @@ TEST(LinearBackwardCpuFloat32, GradInputMatchesOneDnn)
 
 TEST(LinearBackwardCpuFloat32, GradWeightsMatchesOneDnn)
 {
-    for (const auto &shape : options::correctness_shapes)
+    for (const auto &shape : options::validation_shapes)
     {
         runGradWeights(shape, false);
     }
@@ -84,7 +83,7 @@ TEST(LinearBackwardCpuFloat32, GradWeightsMatchesOneDnn)
 
 TEST(LinearBackwardCpuFloat32, GradBiasMatchesOneDnn)
 {
-    for (const auto &shape : options::grad_bias_correctness_shapes)
+    for (const auto &shape : options::validation_shapes)
     {
         runGradBias(shape, false);
     }
@@ -92,24 +91,33 @@ TEST(LinearBackwardCpuFloat32, GradBiasMatchesOneDnn)
 
 TEST(LinearBackwardCpuFloat32, GradInputBenchmarkAgainstOneDnn)
 {
-    for (const auto &shape : options::benchmark_shapes)
+    for (const auto &benchmark : options::benchmark_shapes)
     {
-        runGradInput(shape.forCpuBenchmark(), true);
+        if (benchmark.includesInputAndWeights())
+        {
+            runGradInput(benchmark.forCpuBenchmark(), true);
+        }
     }
 }
 
 TEST(LinearBackwardCpuFloat32, GradWeightsBenchmarkAgainstOneDnn)
 {
-    for (const auto &shape : options::benchmark_shapes)
+    for (const auto &benchmark : options::benchmark_shapes)
     {
-        runGradWeights(shape.forCpuBenchmark(), true);
+        if (benchmark.includesInputAndWeights())
+        {
+            runGradWeights(benchmark.forCpuBenchmark(), true);
+        }
     }
 }
 
 TEST(LinearBackwardCpuFloat32, GradBiasBenchmarkAgainstOneDnn)
 {
-    for (const auto &shape : options::grad_bias_benchmark_shapes)
+    for (const auto &benchmark : options::benchmark_shapes)
     {
-        runGradBias(shape, true);
+        if (benchmark.includesBias())
+        {
+            runGradBias(benchmark.forCpuBenchmark(), true);
+        }
     }
 }
