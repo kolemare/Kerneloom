@@ -1,0 +1,157 @@
+#ifndef KL_TEST_MIOPEN_CONV2D_HIPH
+#define KL_TEST_MIOPEN_CONV2D_HIPH
+
+#ifdef KL_ENABLE_ROCM
+
+#include "suites/rocm/vendor/miopen_descriptors.hiph"
+
+#include <cnn/options/conv2d_options.hpp>
+#include <core/tensor.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <stdexcept>
+#include <vector>
+
+namespace kl::test
+{
+    class MiopenConv2dForwardFloat32
+    {
+    public:
+        MiopenConv2dForwardFloat32(
+            const Tensor &input,
+            const Tensor &filters,
+            const Tensor *bias,
+            Tensor &output,
+            const Conv2dOptions &options,
+            std::size_t workspace_limit)
+            : input_(input),
+              filters_(filters),
+              bias_(options.use_bias ? bias : nullptr),
+              output_(output),
+              input_descriptor_(input),
+              filter_descriptor_(filters),
+              output_descriptor_(output)
+        {
+            check_miopen(
+                miopenInitConvolutionDescriptor(
+                    convolution_descriptor_.get(), miopenConvolution,
+                    static_cast<int>(options.padding_h), static_cast<int>(options.padding_w),
+                    static_cast<int>(options.stride_h), static_cast<int>(options.stride_w), 1, 1),
+                "Failed to set MIOpen convolution descriptor");
+
+            int batch = 0;
+            int channels = 0;
+            int height = 0;
+            int width = 0;
+            check_miopen(
+                miopenGetConvolutionForwardOutputDim(
+                    convolution_descriptor_.get(), input_descriptor_.get(), filter_descriptor_.get(),
+                    &batch, &channels, &height, &width),
+                "Failed to query MIOpen convolution output shape");
+            const Shape expected_shape{
+                static_cast<std::size_t>(batch), static_cast<std::size_t>(channels),
+                static_cast<std::size_t>(height), static_cast<std::size_t>(width)};
+            if (output.shape() != expected_shape)
+            {
+                throw std::runtime_error("Conv2d output shape differs from MIOpen");
+            }
+
+            if (bias_ != nullptr)
+            {
+                bias_descriptor_ = makeVendorResource<miopenTensorDescriptor_t, miopenDestroyTensorDescriptor>(
+                    miopenCreateTensorDescriptor, check_miopen, "Failed to create MIOpen convolution bias descriptor");
+                check_miopen(
+                    miopenSet4dTensorDescriptor(bias_descriptor_.get(), miopenFloat, 1, channels, 1, 1),
+                    "Failed to set MIOpen convolution bias descriptor");
+            }
+
+            selectSolution(workspace_limit);
+        }
+
+        void run()
+        {
+            check_miopen(
+                miopenConvolutionForwardImmediate(
+                    handle_.get(), filter_descriptor_.get(), filters_.data(), input_descriptor_.get(), input_.data(),
+                    convolution_descriptor_.get(), output_descriptor_.get(), output_.data(),
+                    workspace_ ? workspace_->data() : nullptr, workspace_ ? workspace_->nbytes() : 0, solution_id_),
+                "MIOpen convolution forward failed");
+            if (bias_ != nullptr)
+            {
+                constexpr float one = 1.0F;
+                constexpr float zero = 0.0F;
+                check_miopen(
+                    miopenConvolutionForwardBias(
+                        handle_.get(), &one, bias_descriptor_.get(), bias_->data(),
+                        &zero, output_descriptor_.get(), output_.data()),
+                    "MIOpen convolution bias add failed");
+            }
+        }
+
+    private:
+        void selectSolution(std::size_t workspace_limit)
+        {
+            const auto handle = handle_.get();
+            const auto filters = filter_descriptor_.get();
+            const auto input = input_descriptor_.get();
+            const auto convolution = convolution_descriptor_.get();
+            const auto output = output_descriptor_.get();
+            std::size_t max_solutions = 0;
+            check_miopen(
+                miopenConvolutionForwardGetSolutionCount(handle, filters, input, convolution, output, &max_solutions),
+                "Failed to query MIOpen convolution solution count");
+            if (max_solutions == 0)
+            {
+                throw std::runtime_error("MIOpen reported no convolution forward solutions for this shape");
+            }
+
+            std::vector<miopenConvSolution_t> solutions(max_solutions);
+            std::size_t returned = 0;
+            check_miopen(
+                miopenConvolutionForwardGetSolution(
+                    handle, filters, input, convolution, output, max_solutions, &returned, solutions.data()),
+                "Failed to query MIOpen convolution solutions");
+
+            for (std::size_t index = 0; index < returned; ++index)
+            {
+                const auto &solution = solutions[index];
+                if (solution.workspace_size > workspace_limit)
+                {
+                    continue;
+                }
+                check_miopen(
+                    miopenConvolutionForwardCompileSolution(
+                        handle, filters, input, convolution, output, solution.solution_id),
+                    "Failed to prepare MIOpen convolution solution");
+                solution_id_ = solution.solution_id;
+                if (solution.workspace_size != 0)
+                {
+                    workspace_.emplace(Shape{solution.workspace_size}, DType::UInt8, output_.device());
+                }
+                return;
+            }
+            throw std::runtime_error("MIOpen reported no convolution forward solution within the workspace limit");
+        }
+
+        const Tensor &input_;
+        const Tensor &filters_;
+        const Tensor *bias_;
+        Tensor &output_;
+        MiopenHandle handle_;
+        MiopenTensorDescriptor input_descriptor_;
+        MiopenTensorDescriptor filter_descriptor_;
+        MiopenTensorDescriptor output_descriptor_;
+        VendorResource<miopenConvolutionDescriptor_t, miopenDestroyConvolutionDescriptor> convolution_descriptor_ =
+            makeVendorResource<miopenConvolutionDescriptor_t, miopenDestroyConvolutionDescriptor>(
+                miopenCreateConvolutionDescriptor, check_miopen, "Failed to create MIOpen convolution descriptor");
+        VendorResource<miopenTensorDescriptor_t, miopenDestroyTensorDescriptor> bias_descriptor_;
+        std::uint64_t solution_id_ = 0;
+        std::optional<Tensor> workspace_;
+    };
+}
+
+#endif // KL_ENABLE_ROCM
+
+#endif // KL_TEST_MIOPEN_CONV2D_HIPH

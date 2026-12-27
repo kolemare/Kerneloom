@@ -69,6 +69,7 @@ namespace kl::test::options::conv2d_forward
         Shape{"Unequal Strides And Padding", 3, 5, 9, {14, 23}, {3, 5}, {2, 3}, {2, 1}},
         Shape{"Stride Larger Than Filter", 2, 3, 5, {14, 23}, {2, 3}, {4, 6}},
         Shape{"Stride Leaves One Window", 2, 3, 5, {5, 7}, {3, 3}, {8, 9}},
+        Shape{"Stride 2 Pointwise On Odd Input", 2, 5, 7, {15, 17}, {1, 1}, {2, 2}},
 
         // Change the output height and width across tile boundaries independently.
         Shape{"Output Height Below 16", 2, 3, 7, {15, 16}, {1, 1}},
@@ -131,6 +132,7 @@ namespace kl::test::options::conv2d_forward
 
     inline constexpr double float32_absolute_tolerance = 1.0e-3;
     inline constexpr double float32_relative_tolerance = 1.0e-3;
+    inline constexpr std::size_t vendor_workspace_limit = 256 * 1024 * 1024;
     inline constexpr std::size_t warmup_iterations = 3;
     inline constexpr std::size_t measured_iterations = 5;
 }

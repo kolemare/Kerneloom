@@ -23,7 +23,8 @@ namespace kl::test
             const Tensor &filters,
             const Tensor *bias,
             Tensor &output,
-            const Conv2dOptions &options)
+            const Conv2dOptions &options,
+            std::size_t workspace_limit)
             : input_(input),
               filters_(filters),
               bias_(options.use_bias ? bias : nullptr),
@@ -76,7 +77,7 @@ namespace kl::test
                     "Failed to set cuDNN convolution bias descriptor");
             }
 
-            selectAlgorithm();
+            selectAlgorithm(workspace_limit);
         }
 
         void run()
@@ -101,9 +102,8 @@ namespace kl::test
         }
 
     private:
-        void selectAlgorithm()
+        void selectAlgorithm(std::size_t workspace_limit)
         {
-            constexpr std::size_t workspace_limit = 256 * 1024 * 1024;
             int max_algorithms = 0;
             check_cudnn(
                 cudnnGetConvolutionForwardAlgorithmMaxCount(handle_.get(), &max_algorithms),
