@@ -17,11 +17,9 @@
 #include <core/shape.hpp>
 #include <core/tensor.hpp>
 
-#include <kernels/cuda/linear/backward_linear_grad_bias_cuda_float32.cuh>
-#include <kernels/cuda/linear/backward_linear_grad_input_cuda_float32.cuh>
-#include <kernels/cuda/linear/backward_linear_grad_weights_cuda_float32.cuh>
+#include <kernels/cuda/linear/backward_linear_cuda_float32.cuh>
+#include <ops/backward_linear.hpp>
 
-#include <cstddef>
 #include <string>
 
 namespace
@@ -133,46 +131,6 @@ namespace
         EXPECT_TRUE(kl::test::tensorCompare(
             expected_grad_weights,
             actual_grad_weights,
-            options::float32_absolute_tolerance,
-            options::float32_relative_tolerance,
-            kl::test::options::tensor_compare::max_mismatch_ratio));
-    }
-
-    void runGradBiasCorrectness(
-        const options::Shape &shape)
-    {
-        SCOPED_TRACE(
-            std::string("Shape: ") +
-            shape.name);
-
-        const auto grad_output =
-            kl::test::makeRandomTensor(
-                kl::Shape{
-                    shape.batch_size,
-                    shape.output_features},
-                kl::DType::Float32,
-                kl::Device::cuda(),
-                -1.0,
-                1.0,
-                33);
-
-        kl::Tensor actual_grad_bias(
-            kl::Shape{
-                shape.output_features},
-            kl::DType::Float32,
-            kl::Device::cuda());
-
-        kl::backward_linear_grad_bias_cuda_float32(
-            grad_output,
-            actual_grad_bias);
-
-        const auto expected_grad_bias =
-            kl::test::cublasLinearBackwardGradBiasFloat32(
-                grad_output);
-
-        EXPECT_TRUE(kl::test::tensorCompare(
-            expected_grad_bias,
-            actual_grad_bias,
             options::float32_absolute_tolerance,
             options::float32_relative_tolerance,
             kl::test::options::tensor_compare::max_mismatch_ratio));
@@ -346,77 +304,64 @@ namespace
             cublas_ms);
     }
 
-    void runGradBiasBenchmark(
-        const options::Shape &shape)
+    void runBackwardWithBias(const options::Shape &shape, bool benchmark)
     {
-        const auto grad_output =
-            kl::test::makeRandomTensor(
-                kl::Shape{
-                    shape.batch_size,
-                    shape.output_features},
-                kl::DType::Float32,
-                kl::Device::cuda(),
-                -1.0,
-                1.0,
-                33);
+        SCOPED_TRACE(shape.name);
+        const auto device = kl::Device::cuda();
+        const auto dtype = kl::DType::Float32;
+        const kl::Shape input_shape{shape.batch_size, shape.input_features};
+        const kl::Shape weights_shape{shape.output_features, shape.input_features};
+        const kl::Shape bias_shape{shape.output_features};
+        const auto input = kl::test::makeRandomTensor(input_shape, dtype, device, -1.0, 1.0, 11);
+        const auto weights = kl::test::makeRandomTensor(weights_shape, dtype, device, -1.0, 1.0, 22);
+        const auto grad_output = kl::test::makeRandomTensor(
+            {shape.batch_size, shape.output_features}, dtype, device, -1.0, 1.0, 33);
+        const auto ones = kl::test::makeOnesFloat32(shape.batch_size, device);
 
-        kl::Tensor kerneloom_grad_bias(
-            kl::Shape{
-                shape.output_features},
-            kl::DType::Float32,
-            kl::Device::cuda());
+        kl::Tensor grad_input(input_shape, dtype, device);
+        kl::Tensor grad_weights(weights_shape, dtype, device);
+        kl::Tensor grad_bias(bias_shape, dtype, device);
+        kl::Tensor expected_input(input_shape, dtype, device);
+        kl::Tensor expected_weights(weights_shape, dtype, device);
+        kl::Tensor expected_bias(bias_shape, dtype, device);
+        kl::test::CublasHandle handle;
 
-        kl::Tensor cublas_grad_bias(
-            kl::Shape{
-                shape.output_features},
-            kl::DType::Float32,
-            kl::Device::cuda());
+        const auto kernel = [&]
+        {
+            kl::backward_linear(input, weights, grad_output, grad_input, grad_weights, &grad_bias);
+        };
+        const auto reference = [&]
+        {
+            kl::test::cublasLinearBackwardGradInputFloat32(handle, weights, grad_output, expected_input);
+            kl::test::cublasLinearBackwardGradWeightsFloat32(handle, input, grad_output, expected_weights);
+            kl::test::cublasLinearBackwardGradBiasFloat32(handle, grad_output, ones, expected_bias);
+        };
 
-        const auto ones =
-            kl::test::makeOnesFloat32(shape.batch_size, kl::Device::cuda());
+        if (benchmark)
+        {
+            const bool print_each_iteration = kl::test::options::benchmark::print_each_iteration;
+            const double kerneloom_ms = kl::test::benchmarkGpu(
+                device, options::warmup_iterations, options::measured_iterations,
+                print_each_iteration, "Kerneloom CUDA", kernel);
+            const double cublas_ms = kl::test::benchmarkGpu(
+                device, options::warmup_iterations, options::measured_iterations,
+                print_each_iteration, "cuBLAS", reference);
+            const std::string name = std::string("Linear Backward CUDA Float32 With Fused Bias ") + shape.name;
+            kl::test::printBenchmarkComparison(name.c_str(), "Kerneloom CUDA", kerneloom_ms, "cuBLAS", cublas_ms);
+            return;
+        }
 
-        kl::test::CublasHandle cublas_handle;
-
-        const double kerneloom_ms =
-            kl::test::benchmarkGpu(
-                kl::Device::cuda(),
-                options::warmup_iterations,
-                options::measured_iterations,
-                kl::test::options::benchmark::print_each_iteration,
-                "Kerneloom CUDA",
-                [&]()
-                {
-                    kl::backward_linear_grad_bias_cuda_float32(
-                        grad_output,
-                        kerneloom_grad_bias);
-                });
-
-        const double cublas_ms =
-            kl::test::benchmarkGpu(
-                kl::Device::cuda(),
-                options::warmup_iterations,
-                options::measured_iterations,
-                kl::test::options::benchmark::print_each_iteration,
-                "cuBLAS",
-                [&]()
-                {
-                    kl::test::cublasLinearBackwardGradBiasFloat32(
-                        cublas_handle,
-                        grad_output,
-                        ones,
-                        cublas_grad_bias);
-                });
-
-        const std::string benchmark_name =
-            std::string("Linear Backward Grad Bias CUDA Float32 ") +
-            shape.name;
-
-        kl::test::printBenchmarkComparison(
-            benchmark_name.c_str(),
-            "Kerneloom CUDA",
-            kerneloom_ms,
-            "cuBLAS",
-            cublas_ms);
+        kernel();
+        reference();
+        const auto matches = [](const kl::Tensor &expected, const kl::Tensor &actual)
+        {
+            return kl::test::tensorCompare(expected, actual,
+                options::float32_absolute_tolerance, options::float32_relative_tolerance,
+                kl::test::options::tensor_compare::max_mismatch_ratio);
+        };
+        EXPECT_TRUE(matches(expected_input, grad_input)) << "Input gradient";
+        EXPECT_TRUE(matches(expected_weights, grad_weights)) << "Weight gradient";
+        EXPECT_TRUE(matches(expected_bias, grad_bias)) << "Bias gradient";
     }
 
 }
@@ -439,12 +384,11 @@ TEST(LinearBackwardCudaFloat32, GradWeightsMatchesCuBLAS)
     }
 }
 
-TEST(LinearBackwardCudaFloat32, GradBiasMatchesCuBLAS)
+TEST(LinearBackwardCudaFloat32, BackwardWithFusedBiasMatchesCuBLAS)
 {
     for (const auto &shape : options::validation_shapes)
     {
-        runGradBiasCorrectness(
-            shape);
+        runBackwardWithBias(shape, false);
     }
 }
 
@@ -470,13 +414,13 @@ TEST(LinearBackwardCudaFloat32, GradWeightsBenchmarkAgainstCuBLAS)
     }
 }
 
-TEST(LinearBackwardCudaFloat32, GradBiasBenchmarkAgainstCuBLAS)
+TEST(LinearBackwardCudaFloat32, BackwardWithFusedBiasBenchmarkAgainstCuBLAS)
 {
     for (const auto &benchmark : options::benchmark_shapes)
     {
-        if (benchmark.includesBias())
+        if (benchmark.includesInputAndWeights() && benchmark.includesBias())
         {
-            runGradBiasBenchmark(benchmark.shape);
+            runBackwardWithBias(benchmark.shape, true);
         }
     }
 }

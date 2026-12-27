@@ -171,29 +171,6 @@ namespace kl::test
             "cuBLAS linear backward grad_bias failed");
     }
 
-    inline Tensor cublasLinearBackwardGradBiasFloat32(
-        const Tensor &grad_output)
-    {
-        Tensor grad_bias(
-            Shape{
-                grad_output.shape()[1]},
-            grad_output.dtype(),
-            grad_output.device());
-
-        const Tensor ones =
-            makeOnesFloat32(grad_output.shape()[0], Device::cuda());
-
-        CublasHandle handle;
-
-        cublasLinearBackwardGradBiasFloat32(
-            handle,
-            grad_output,
-            ones,
-            grad_bias);
-
-        return grad_bias;
-    }
-
 }
 
 #endif // KL_ENABLE_CUDA

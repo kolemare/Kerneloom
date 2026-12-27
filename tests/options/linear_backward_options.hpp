@@ -81,6 +81,10 @@ namespace kl::test::options::linear_backward
         Shape{"Very Wide Odd Input", 7, 65537, 17},
         Shape{"Very Wide Odd Output", 7, 17, 65537},
         Shape{"Batch One Large Features", 1, 4096, 4096},
+        Shape{"Aligned Deep Batch Reduction", 4096, 64, 64},
+        Shape{"Aligned Deep Output Reduction", 64, 64, 4096},
+        Shape{"Aligned Very Deep Batch Reduction", 16384, 256, 256},
+        Shape{"Aligned Very Deep Output Reduction", 256, 256, 16384},
         Shape{"Large Aligned Output", 512, 128, 1024},
         Shape{"Large Output With Odd Edges", 511, 65, 1025},
 
