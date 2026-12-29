@@ -8,6 +8,9 @@
 #if defined(KL_ENABLE_CUDA)
 #include <kernels/cuda/normalization/batchnorm2d_cuda_float32.cuh>
 #endif
+#if defined(KL_ENABLE_ROCM)
+#include <kernels/rocm/normalization/batchnorm2d_rocm_float32.hiph>
+#endif
 
 #include <cmath>
 #include <initializer_list>
@@ -77,6 +80,10 @@ namespace kl
         case DeviceType::CUDA:
             return;
 #endif
+#if defined(KL_ENABLE_ROCM)
+        case DeviceType::ROCM:
+            return;
+#endif
         default:
             detail::throw_backend_unavailable(device_type, operation);
         }
@@ -107,6 +114,13 @@ namespace kl
         if (input.device().type() == DeviceType::CUDA)
         {
             batchnorm2d_cuda_float32(input, scale, bias, running_mean, running_variance, output, options.epsilon);
+            return;
+        }
+#endif
+#if defined(KL_ENABLE_ROCM)
+        if (input.device().type() == DeviceType::ROCM)
+        {
+            batchnorm2d_rocm_float32(input, scale, bias, running_mean, running_variance, output, options.epsilon);
             return;
         }
 #endif
@@ -142,6 +156,15 @@ namespace kl
             return;
         }
 #endif
+#if defined(KL_ENABLE_ROCM)
+        if (input.device().type() == DeviceType::ROCM)
+        {
+            batchnorm2d_training_rocm_float32(
+                input, scale, bias, running_mean, running_variance, saved_mean, saved_inverse_std,
+                output, valid_samples, options, update_running_statistics);
+            return;
+        }
+#endif
 #if defined(KL_ENABLE_CPU)
         batchnorm2d_training_cpu_float32(
             input, scale, bias, running_mean, running_variance, saved_mean, saved_inverse_std,
@@ -168,6 +191,15 @@ namespace kl
         if (input.device().type() == DeviceType::CUDA)
         {
             backward_batchnorm2d_cuda_float32(
+                input, scale, grad_output, saved_mean, saved_inverse_std,
+                grad_input, grad_scale, grad_bias, valid_samples);
+            return;
+        }
+#endif
+#if defined(KL_ENABLE_ROCM)
+        if (input.device().type() == DeviceType::ROCM)
+        {
+            backward_batchnorm2d_rocm_float32(
                 input, scale, grad_output, saved_mean, saved_inverse_std,
                 grad_input, grad_scale, grad_bias, valid_samples);
             return;
