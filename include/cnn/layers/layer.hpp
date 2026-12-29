@@ -8,6 +8,8 @@
 #include <core/tensor.hpp>
 #include <core/tensor_pool.hpp>
 
+#include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace kl
@@ -19,6 +21,12 @@ namespace kl
         Training
     };
 
+    struct LayerForwardContext
+    {
+        std::optional<std::size_t> valid_sample_count = std::nullopt;
+        bool update_running_statistics = true;
+    };
+
     class Layer
     {
     public:
@@ -26,7 +34,8 @@ namespace kl
 
         virtual Tensor &forward(
             Tensor &input,
-            TensorPool &pool) = 0;
+            TensorPool &pool,
+            const LayerForwardContext &context = {}) = 0;
 
         virtual Tensor &backward(
             Tensor &grad_output,

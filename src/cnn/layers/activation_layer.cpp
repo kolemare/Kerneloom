@@ -53,7 +53,8 @@ namespace kl
 
     Tensor &ActivationLayer::forward(
         Tensor &input,
-        TensorPool &pool)
+        TensorPool &pool,
+        const LayerForwardContext &)
     {
         saved_output_ = nullptr;
         validate_activation_tensor(input, activation_type_);

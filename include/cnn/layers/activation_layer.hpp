@@ -28,7 +28,8 @@ namespace kl
 
         Tensor &forward(
             Tensor &input,
-            TensorPool &pool) override;
+            TensorPool &pool,
+            const LayerForwardContext &context = {}) override;
 
         // Backward uses the snapshot from the most recent training forward pass.
         Tensor &backward(

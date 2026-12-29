@@ -77,7 +77,8 @@ namespace kl
 
     Tensor &MaxPool2dLayer::forward(
         Tensor &input,
-        TensorPool &pool)
+        TensorPool &pool,
+        const LayerForwardContext &)
     {
         has_last_input_shape_ = false;
         const bool cache_hit = cache_key_.matches(input);

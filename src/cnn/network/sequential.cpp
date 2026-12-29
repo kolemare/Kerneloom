@@ -1,6 +1,7 @@
 #include <cnn/network/sequential.hpp>
 
 #include <cnn/layers/activation_layer.hpp>
+#include <cnn/layers/batchnorm2d_layer.hpp>
 #include <cnn/layers/conv2d_layer.hpp>
 #include <cnn/layers/flatten_layer.hpp>
 #include <cnn/layers/linear_layer.hpp>
@@ -68,6 +69,15 @@ namespace kl
         addLayer(
             std::make_unique<ActivationLayer>(
                 activation_type));
+    }
+
+    void Sequential::addBatchNorm2dLayer(BatchNorm2dOptions options)
+    {
+        if (current_shape_.rank() != 4)
+        {
+            throw std::invalid_argument("Sequential::addBatchNorm2dLayer requires an NCHW input");
+        }
+        addLayer(std::make_unique<BatchNorm2dLayer>(current_shape_[1], dtype_, device_, options));
     }
 
     void Sequential::addMaxPoolingLayer(
@@ -191,8 +201,7 @@ namespace kl
         }
     }
 
-    Tensor &Sequential::forward(
-        Tensor &input)
+    Tensor &Sequential::forward(Tensor &input, const LayerForwardContext &context)
     {
         if (input.shape() !=
             input_shape_)
@@ -215,6 +224,11 @@ namespace kl
                 "Sequential::forward input device mismatch");
         }
 
+        if (context.valid_sample_count && *context.valid_sample_count > input_shape_[0])
+        {
+            throw std::invalid_argument("Sequential::forward valid sample count exceeds the batch size");
+        }
+
         Tensor *current =
             &input;
 
@@ -224,7 +238,8 @@ namespace kl
             current =
                 &layer->forward(
                     *current,
-                    pool_);
+                    pool_,
+                    context);
         }
 
         return *current;

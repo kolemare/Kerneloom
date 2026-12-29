@@ -49,7 +49,7 @@ namespace kl
             const TrainingCallback &callback = {});
 
     private:
-        Tensor &forward_batch(Batch &batch);
+        Tensor &forward_batch(Batch &batch, bool update_running_statistics = true);
 
         void backward_batch();
 

@@ -38,7 +38,8 @@ namespace kl
 
     Tensor &FlattenLayer::forward(
         Tensor &input,
-        TensorPool &pool)
+        TensorPool &pool,
+        const LayerForwardContext &)
     {
         (void)pool;
 

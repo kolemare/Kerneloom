@@ -28,7 +28,8 @@ namespace kl
 
         Tensor &forward(
             Tensor &input,
-            TensorPool &pool) override;
+            TensorPool &pool,
+            const LayerForwardContext &context = {}) override;
 
         Tensor &backward(
             Tensor &grad_output,

@@ -186,7 +186,8 @@ namespace kl
 
     Tensor &Conv2dLayer::forward(
         Tensor &input,
-        TensorPool &pool)
+        TensorPool &pool,
+        const LayerForwardContext &)
     {
         last_input_ = nullptr;
         const bool cache_hit = cache_key_.matches(input);

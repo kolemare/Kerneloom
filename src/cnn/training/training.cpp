@@ -102,7 +102,7 @@ namespace kl
             parameters_);
     }
 
-    Tensor &Training::forward_batch(Batch &batch)
+    Tensor &Training::forward_batch(Batch &batch, bool update_running_statistics)
     {
         model_.setMode(
             LayerMode::Training);
@@ -110,7 +110,9 @@ namespace kl
         model_.reset();
         loss_pool_.reset();
 
-        return model_.forward(batch.inputs());
+        return model_.forward(batch.inputs(),
+                              {.valid_sample_count = batch.valid_sample_count(),
+                               .update_running_statistics = update_running_statistics});
     }
 
     void Training::backward_batch()
@@ -179,7 +181,7 @@ namespace kl
     {
         cnn_internal::warm_up(loader, [this](Batch &batch)
         {
-            Tensor &prediction = forward_batch(batch);
+            Tensor &prediction = forward_batch(batch, false);
             loss_.forward(prediction, batch.targets(), loss_pool_, batch.valid_sample_count());
             backward_batch();
         });

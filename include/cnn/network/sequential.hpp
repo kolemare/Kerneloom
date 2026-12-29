@@ -4,6 +4,7 @@
 #include <cnn/layers/layer.hpp>
 #include <cnn/network/initializer.hpp>
 #include <cnn/optimizers/parameter.hpp>
+#include <cnn/options/batchnorm2d_options.hpp>
 #include <cnn/options/conv2d_options.hpp>
 #include <cnn/options/pooling2d_options.hpp>
 
@@ -52,6 +53,8 @@ namespace kl
         void addActivationLayer(
             ActivationType activation_type);
 
+        void addBatchNorm2dLayer(BatchNorm2dOptions options = {});
+
         void addMaxPoolingLayer(
             std::size_t kernel_size);
 
@@ -80,8 +83,7 @@ namespace kl
         void collectParameters(
             std::vector<Parameter> &parameters);
 
-        Tensor &forward(
-            Tensor &input);
+        Tensor &forward(Tensor &input, const LayerForwardContext &context = {});
 
         Tensor &backward(
             Tensor &grad_output);
