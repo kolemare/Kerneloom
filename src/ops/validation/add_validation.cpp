@@ -7,10 +7,15 @@ namespace kl
 
     void validate_add_inputs(const Tensor &lhs, const Tensor &rhs, const Tensor &output)
     {
-        if (lhs.device().type() != DeviceType::CPU || rhs.device().type() != DeviceType::CPU ||
-            output.device().type() != DeviceType::CPU)
+        const DeviceType device_type = lhs.device().type();
+        if (rhs.device().type() != device_type || output.device().type() != device_type)
         {
-            throw std::invalid_argument("add currently supports only CPU tensors");
+            throw std::invalid_argument("add expects inputs and output on the same device");
+        }
+
+        if (device_type != DeviceType::CPU && device_type != DeviceType::CUDA)
+        {
+            throw std::invalid_argument("add currently supports only CPU and CUDA tensors");
         }
 
         if (lhs.shape() != rhs.shape() || lhs.shape() != output.shape())

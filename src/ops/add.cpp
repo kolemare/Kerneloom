@@ -7,6 +7,10 @@
 #include <kernels/cpu/elementwise/add_cpu_float32.hpp>
 #endif
 
+#if defined(KL_ENABLE_CUDA)
+#include <kernels/cuda/elementwise/add_cuda_float32.cuh>
+#endif
+
 namespace kl
 {
 
@@ -21,6 +25,12 @@ namespace kl
 #if defined(KL_ENABLE_CPU)
         case DeviceType::CPU:
             add_cpu_float32(lhs, rhs, output);
+            return;
+#endif
+
+#if defined(KL_ENABLE_CUDA)
+        case DeviceType::CUDA:
+            add_cuda_float32(lhs, rhs, output);
             return;
 #endif
 
