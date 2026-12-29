@@ -1,0 +1,16 @@
+#ifndef KL_ADD_ROCM_FLOAT32_HIPH
+#define KL_ADD_ROCM_FLOAT32_HIPH
+
+#include <core/tensor.hpp>
+
+namespace kl
+{
+
+    void add_rocm_float32(
+        const Tensor &lhs,
+        const Tensor &rhs,
+        Tensor &output);
+
+}
+
+#endif // KL_ADD_ROCM_FLOAT32_HIPH

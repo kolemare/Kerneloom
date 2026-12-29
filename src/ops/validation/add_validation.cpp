@@ -13,11 +13,6 @@ namespace kl
             throw std::invalid_argument("add expects inputs and output on the same device");
         }
 
-        if (device_type != DeviceType::CPU && device_type != DeviceType::CUDA)
-        {
-            throw std::invalid_argument("add currently supports only CPU and CUDA tensors");
-        }
-
         if (lhs.shape() != rhs.shape() || lhs.shape() != output.shape())
         {
             throw std::invalid_argument("add expects inputs and output with the same shape");

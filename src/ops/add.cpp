@@ -11,13 +11,14 @@
 #include <kernels/cuda/elementwise/add_cuda_float32.cuh>
 #endif
 
+#if defined(KL_ENABLE_ROCM)
+#include <kernels/rocm/elementwise/add_rocm_float32.hiph>
+#endif
+
 namespace kl
 {
 
-    void add_unchecked(
-        const Tensor &lhs,
-        [[maybe_unused]] const Tensor &rhs,
-        [[maybe_unused]] Tensor &output)
+    void add_unchecked(const Tensor &lhs, const Tensor &rhs, Tensor &output)
     {
         const DeviceType device_type = lhs.device().type();
         switch (device_type)
@@ -31,6 +32,12 @@ namespace kl
 #if defined(KL_ENABLE_CUDA)
         case DeviceType::CUDA:
             add_cuda_float32(lhs, rhs, output);
+            return;
+#endif
+
+#if defined(KL_ENABLE_ROCM)
+        case DeviceType::ROCM:
+            add_rocm_float32(lhs, rhs, output);
             return;
 #endif
 
