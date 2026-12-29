@@ -32,7 +32,7 @@ namespace kl
     private:
         struct TrainingState
         {
-            explicit TrainingState(const Shape &channel_shape);
+            TrainingState(const Shape &channel_shape, Device device);
 
             Tensor mean;
             Tensor inverse_std;
@@ -41,6 +41,7 @@ namespace kl
         };
 
         std::size_t channels_;
+        Device device_;
         BatchNorm2dOptions options_;
         Tensor scale_;
         Tensor bias_;

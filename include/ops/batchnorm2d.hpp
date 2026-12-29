@@ -5,6 +5,7 @@
 #include <core/tensor.hpp>
 
 #include <cstddef>
+#include <string_view>
 
 namespace kl
 {
@@ -29,6 +30,7 @@ namespace kl
 
     namespace detail
     {
+        void validate_batchnorm2d_device(DeviceType device_type, std::string_view operation);
         void validate_batchnorm2d_options(const BatchNorm2dOptions &options);
     }
 

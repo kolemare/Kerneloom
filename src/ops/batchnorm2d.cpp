@@ -5,6 +5,9 @@
 #if defined(KL_ENABLE_CPU)
 #include <kernels/cpu/normalization/batchnorm2d_cpu_float32.hpp>
 #endif
+#if defined(KL_ENABLE_CUDA)
+#include <kernels/cuda/normalization/batchnorm2d_cuda_float32.cuh>
+#endif
 
 #include <cmath>
 #include <initializer_list>
@@ -17,13 +20,7 @@ namespace kl
     {
         void validate_input(const Tensor &input, std::string_view operation)
         {
-            if (input.device().type() != DeviceType::CPU)
-            {
-                detail::throw_backend_unavailable(input.device().type(), operation);
-            }
-#if !defined(KL_ENABLE_CPU)
-            detail::throw_backend_unavailable(DeviceType::CPU, operation);
-#endif
+            detail::validate_batchnorm2d_device(input.device().type(), operation);
             if (input.dtype() != DType::Float32 || input.storage() != Storage::RowMajor ||
                 input.rank() != 4 || input.numel() == 0)
             {
@@ -34,20 +31,21 @@ namespace kl
         void validate_activation(const Tensor &input, const Tensor &other)
         {
             if (other.shape() != input.shape() || other.dtype() != DType::Float32 ||
-                other.device().type() != DeviceType::CPU || other.storage() != Storage::RowMajor)
+                other.device().type() != input.device().type() || other.storage() != Storage::RowMajor)
             {
-                throw std::invalid_argument("BatchNorm2d activations must have the same shape and be row-major CPU Float32");
+                throw std::invalid_argument(
+                    "BatchNorm2d activations must have the same shape and device and be row-major Float32");
             }
         }
 
         void validate_channels(
-            std::size_t channels, DType dtype, std::initializer_list<const Tensor *> tensors)
+            const Tensor &input, DType dtype, std::initializer_list<const Tensor *> tensors)
         {
-            const Shape shape{channels};
+            const Shape shape{input.shape()[1]};
             for (const Tensor *tensor : tensors)
             {
                 if (tensor->shape() != shape || tensor->dtype() != dtype ||
-                    tensor->device().type() != DeviceType::CPU || tensor->storage() != Storage::RowMajor)
+                    tensor->device().type() != input.device().type() || tensor->storage() != Storage::RowMajor)
                 {
                     throw std::invalid_argument("Invalid BatchNorm2d channel vector shape, dtype, device, or storage");
                 }
@@ -64,6 +62,23 @@ namespace kl
             {
                 throw std::invalid_argument("BatchNorm2d training needs more than one value per channel");
             }
+        }
+    }
+
+    void detail::validate_batchnorm2d_device(DeviceType device_type, std::string_view operation)
+    {
+        switch (device_type)
+        {
+#if defined(KL_ENABLE_CPU)
+        case DeviceType::CPU:
+            return;
+#endif
+#if defined(KL_ENABLE_CUDA)
+        case DeviceType::CUDA:
+            return;
+#endif
+        default:
+            detail::throw_backend_unavailable(device_type, operation);
         }
     }
 
@@ -87,7 +102,14 @@ namespace kl
         validate_input(input, "batchnorm2d");
         detail::validate_batchnorm2d_options(options);
         validate_activation(input, output);
-        validate_channels(input.shape()[1], DType::Float32, {&scale, &bias, &running_mean, &running_variance});
+        validate_channels(input, DType::Float32, {&scale, &bias, &running_mean, &running_variance});
+#if defined(KL_ENABLE_CUDA)
+        if (input.device().type() == DeviceType::CUDA)
+        {
+            batchnorm2d_cuda_float32(input, scale, bias, running_mean, running_variance, output, options.epsilon);
+            return;
+        }
+#endif
 #if defined(KL_ENABLE_CPU)
         batchnorm2d_cpu_float32(input, scale, bias, running_mean, running_variance, output, options.epsilon);
 #endif
@@ -103,14 +125,23 @@ namespace kl
         detail::validate_batchnorm2d_options(options);
         validate_samples(input.shape(), valid_samples);
         validate_activation(input, output);
-        validate_channels(input.shape()[1], DType::Float32, {&scale, &bias, &running_mean, &running_variance});
-        validate_channels(input.shape()[1], DType::Float64, {&saved_mean, &saved_inverse_std});
+        validate_channels(input, DType::Float32, {&scale, &bias, &running_mean, &running_variance});
+        validate_channels(input, DType::Float64, {&saved_mean, &saved_inverse_std});
         if (&input == &output || &saved_mean == &saved_inverse_std || &running_mean == &running_variance ||
             &running_mean == &scale || &running_mean == &bias || &running_variance == &scale ||
             &running_variance == &bias)
         {
             throw std::invalid_argument("BatchNorm2d training requires separate input, output, and statistics buffers");
         }
+#if defined(KL_ENABLE_CUDA)
+        if (input.device().type() == DeviceType::CUDA)
+        {
+            batchnorm2d_training_cuda_float32(
+                input, scale, bias, running_mean, running_variance, saved_mean, saved_inverse_std,
+                output, valid_samples, options, update_running_statistics);
+            return;
+        }
+#endif
 #if defined(KL_ENABLE_CPU)
         batchnorm2d_training_cpu_float32(
             input, scale, bias, running_mean, running_variance, saved_mean, saved_inverse_std,
@@ -127,12 +158,21 @@ namespace kl
         validate_samples(input.shape(), valid_samples);
         validate_activation(input, grad_output);
         validate_activation(input, grad_input);
-        validate_channels(input.shape()[1], DType::Float32, {&scale, &grad_scale, &grad_bias});
-        validate_channels(input.shape()[1], DType::Float64, {&saved_mean, &saved_inverse_std});
+        validate_channels(input, DType::Float32, {&scale, &grad_scale, &grad_bias});
+        validate_channels(input, DType::Float64, {&saved_mean, &saved_inverse_std});
         if (&grad_scale == &grad_bias || &grad_scale == &scale || &grad_bias == &scale)
         {
             throw std::invalid_argument("BatchNorm2d backward requires separate scale and channel gradient buffers");
         }
+#if defined(KL_ENABLE_CUDA)
+        if (input.device().type() == DeviceType::CUDA)
+        {
+            backward_batchnorm2d_cuda_float32(
+                input, scale, grad_output, saved_mean, saved_inverse_std,
+                grad_input, grad_scale, grad_bias, valid_samples);
+            return;
+        }
+#endif
 #if defined(KL_ENABLE_CPU)
         backward_batchnorm2d_cpu_float32(
             input, scale, grad_output, saved_mean, saved_inverse_std,

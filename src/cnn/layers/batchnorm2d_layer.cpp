@@ -1,6 +1,5 @@
 #include <cnn/layers/batchnorm2d_layer.hpp>
 
-#include <backend/backend.hpp>
 #include <ops/batchnorm2d.hpp>
 
 #include <stdexcept>
@@ -11,13 +10,7 @@ namespace kl
     {
         Shape channel_shape(std::size_t channels, DType dtype, Device device, const BatchNorm2dOptions &options)
         {
-            if (device.type() != DeviceType::CPU)
-            {
-                detail::throw_backend_unavailable(device.type(), "BatchNorm2dLayer");
-            }
-#if !defined(KL_ENABLE_CPU)
-            detail::throw_backend_unavailable(DeviceType::CPU, "BatchNorm2dLayer");
-#endif
+            detail::validate_batchnorm2d_device(device.type(), "BatchNorm2dLayer");
             if (channels == 0 || dtype != DType::Float32)
             {
                 throw std::invalid_argument("BatchNorm2dLayer requires a positive channel count and Float32");
@@ -29,6 +22,7 @@ namespace kl
 
     BatchNorm2dLayer::BatchNorm2dLayer(std::size_t channels, DType dtype, Device device, BatchNorm2dOptions options)
         : channels_(channels),
+          device_(device),
           options_(options),
           scale_(channel_shape(channels, dtype, device, options), dtype, device),
           bias_({channels}, dtype, device),
@@ -41,11 +35,11 @@ namespace kl
         Initializer::initialize(running_variance_, InitializerType::Ones);
     }
 
-    BatchNorm2dLayer::TrainingState::TrainingState(const Shape &channel_shape)
-        : mean(channel_shape, DType::Float64),
-          inverse_std(channel_shape, DType::Float64),
-          grad_scale(channel_shape),
-          grad_bias(channel_shape)
+    BatchNorm2dLayer::TrainingState::TrainingState(const Shape &channel_shape, Device device)
+        : mean(channel_shape, DType::Float64, device),
+          inverse_std(channel_shape, DType::Float64, device),
+          grad_scale(channel_shape, DType::Float32, device),
+          grad_bias(channel_shape, DType::Float32, device)
     {
     }
 
@@ -67,7 +61,7 @@ namespace kl
     {
         if (!training_)
         {
-            training_.emplace(Shape{channels_});
+            training_.emplace(Shape{channels_}, device_);
         }
         last_input_ = nullptr;
         setMode(LayerMode::Training);
@@ -79,7 +73,7 @@ namespace kl
         const auto valid = [&](const Tensor &tensor)
         {
             return tensor.shape() == expected && tensor.dtype() == DType::Float32 &&
-                   tensor.device().type() == DeviceType::CPU && tensor.storage() == Storage::RowMajor;
+                   tensor.device().type() == device_.type() && tensor.storage() == Storage::RowMajor;
         };
         return valid(scale_) && valid(bias_) && valid(running_mean_) && valid(running_variance_);
     }
