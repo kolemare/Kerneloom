@@ -25,6 +25,14 @@ TEST(Conv2dForwardRocmFloat32, MatchesMIOpen_WithBias)
     conv2d_tests.compare(true);
 }
 
+TEST(Conv2dForwardRocmFloat32, MatchesMIOpen_WinogradWithSpatialAndChannelTails)
+{
+    const cases::Shape shape{"Winograd 3x3 With Spatial And Channel Tails", 2, 65, 67,
+                             {25, 29}, {3, 3}, {1, 1}, {1, 0}};
+    conv2d_tests.compare(shape, false);
+    conv2d_tests.compare(shape, true);
+}
+
 TEST(Conv2dForwardRocmFloat32, CrossCorrelatesAndBroadcastsBias)
 {
     kl::test::conv2d_forward::crossCorrelatesAndBroadcastsBias(kl::Device::rocm());
@@ -50,6 +58,11 @@ TEST(Conv2dForwardRocmFloat32, HandlesBatchBeyondGridZ)
     EXPECT_TRUE(kl::test::tensorCompare(input, output, 0.0, 0.0, 0.0));
 }
 
+TEST(Conv2dForwardRocmFloat32, PointwiseOmitsPaddedTapsWithNonFiniteWeights)
+{
+    kl::test::conv2d_forward::pointwiseOmitsPaddedTapsWithNonFiniteWeights(kl::Device::rocm());
+}
+
 TEST(Conv2dForwardRocmFloat32, HandlesWidePaddingAndStride)
 {
     kl::test::conv2d_forward::handlesWidePaddingAndStride(kl::Device::rocm());
@@ -72,6 +85,11 @@ TEST(Conv2dForwardRocmFloat32, MatchesMIOpen_GroupedStridedPointwiseTiles)
 TEST(Conv2dForwardRocmFloat32, OmitsPaddedTapsWithInfiniteWeights)
 {
     kl::test::conv2d_forward::omitsPaddedTapsWithInfiniteWeights(kl::Device::rocm());
+}
+
+TEST(Conv2dForwardRocmFloat32, WinogradOmitsPaddedTapsWithInfiniteWeights)
+{
+    kl::test::conv2d_forward::omitsPaddedTapsWithInfiniteWeights(kl::Device::rocm(), 32, 64, 9);
 }
 
 TEST(Conv2dForwardRocmFloat32, RejectsInvalidGeometry)

@@ -1,5 +1,8 @@
 #include <kernels/rocm/conv2d/conv2d_rocm_float32_tiled.hiph>
 
+#include <kernels/rocm/conv2d/conv2d_rocm_float32_pointwise.hiph>
+#include <kernels/rocm/conv2d/conv2d_rocm_float32_winograd.hiph>
+
 #include <hip/hip_runtime.h>
 
 #include <algorithm>
@@ -82,10 +85,8 @@ namespace kl
         constexpr int pixel_threads = 16;
 
         // Each workgroup shares filter rows and input patches across a tile of NCHW output.
-        // Unit-stride pointwise convolution loads the input planes directly.
         template <int filter_height, int filter_width, int pixels_per_tile, int channels_per_tile,
-                  int reduction_tile, int threads_per_block, bool packed_pointwise, bool combine_batches,
-                  bool group_spatial_tiles, typename Index>
+                  int reduction_tile, int threads_per_block, bool combine_batches, typename Index>
         __global__ void conv2d_tiled_kernel(
             const float *__restrict__ input,
             const float *__restrict__ filters,
@@ -128,21 +129,6 @@ namespace kl
                 pixel_tile = tile % pixel_tiles;
                 channel_tile = output_plane % channel_tiles;
             }
-            else if constexpr (group_spatial_tiles)
-            {
-                // Switch output channels after a short spatial sweep so input patches can stay cached.
-                constexpr Index spatial_tiles_per_group = 8;
-                const Index tile = blockIdx.y * gridDim.x + blockIdx.x;
-                const Index tiles_per_group = spatial_tiles_per_group * gridDim.y;
-                const Index first_pixel_tile = tile / tiles_per_group * spatial_tiles_per_group;
-                const Index remaining_pixel_tiles = gridDim.x - first_pixel_tile;
-                const Index spatial_tiles = remaining_pixel_tiles < spatial_tiles_per_group
-                    ? remaining_pixel_tiles
-                    : spatial_tiles_per_group;
-                const Index group_tile = tile % tiles_per_group;
-                pixel_tile = first_pixel_tile + group_tile % spatial_tiles;
-                channel_tile = group_tile / spatial_tiles;
-            }
             const auto pixel_base = pixel_tile * pixels_per_tile;
             const auto channel_base = channel_tile * channels_per_tile;
             const auto lane = threadIdx.y * pixel_threads + threadIdx.x;
@@ -159,15 +145,10 @@ namespace kl
             const auto input_batch_offset = combine_batches
                 ? (loaded_position / output_pixels) * input_image_size
                 : 0U;
-            Index input_row_base = 0;
-            Index input_col_base = 0;
-            if constexpr (!packed_pointwise)
-            {
-                const auto output_row = loaded_pixel / geometry.output_width;
-                const auto output_col = loaded_pixel % geometry.output_width;
-                input_row_base = output_row * geometry.stride_height - geometry.padding_height;
-                input_col_base = output_col * geometry.stride_width - geometry.padding_width;
-            }
+            const auto output_row = loaded_pixel / geometry.output_width;
+            const auto output_col = loaded_pixel % geometry.output_width;
+            const auto input_row_base = output_row * geometry.stride_height - geometry.padding_height;
+            const auto input_col_base = output_col * geometry.stride_width - geometry.padding_width;
 
             float initial[channels_per_thread]{};
             float sums[channels_per_thread][pixels_per_thread];
@@ -197,20 +178,13 @@ namespace kl
                     float value = 0.0F;
                     if (feature < reduction && loaded_position < output_positions)
                     {
-                        if constexpr (packed_pointwise)
+                        const auto input_channel = feature / filter_pixels;
+                        const auto row = input_row_base + (feature % filter_pixels) / patch_width;
+                        const auto col = input_col_base + feature % patch_width;
+                        if (row < geometry.input_height && col < geometry.input_width)
                         {
-                            value = input[input_batch_offset + feature * input_pixels + loaded_pixel];
-                        }
-                        else
-                        {
-                            const auto input_channel = feature / filter_pixels;
-                            const auto row = input_row_base + (feature % filter_pixels) / patch_width;
-                            const auto col = input_col_base + feature % patch_width;
-                            if (row < geometry.input_height && col < geometry.input_width)
-                            {
-                                const auto index = (input_channel * geometry.input_height + row) * geometry.input_width + col;
-                                value = input[input_batch_offset + index];
-                            }
+                            const auto index = (input_channel * geometry.input_height + row) * geometry.input_width + col;
+                            value = input[input_batch_offset + index];
                         }
                     }
                     pixels[local_feature][element % pixels_per_tile] = value;
@@ -273,15 +247,12 @@ namespace kl
                         const auto output_index =
                             output_channel * output_pixels + position + image * (output_image_size - output_pixels);
                         float value = sums[channel][pixel];
-                        if constexpr (!packed_pointwise)
+                        // Omit padded taps even when they would multiply a nonfinite weight.
+                        if ((geometry.padding_height != 0 || geometry.padding_width != 0) && __builtin_isnan(value))
                         {
-                            // Omit padded taps even when they would multiply a nonfinite weight.
-                            if ((geometry.padding_height != 0 || geometry.padding_width != 0) && __builtin_isnan(value))
-                            {
-                                value = recompute_padded_output(
-                                    input + image * input_image_size, filters + output_channel * reduction,
-                                    initial[channel], geometry, position - image * output_pixels);
-                            }
+                            value = recompute_padded_output(
+                                input + image * input_image_size, filters + output_channel * reduction,
+                                initial[channel], geometry, position - image * output_pixels);
                         }
                         result[output_index] = value;
                     }
@@ -291,8 +262,7 @@ namespace kl
 
         template <int filter_height, int filter_width, int pixels_per_tile, int channels_per_tile,
                   int reduction_tile, int threads_per_block = 128,
-                  bool packed_pointwise = false, bool combine_batches = false,
-                  bool group_spatial_tiles = false, typename Index>
+                  bool combine_batches = false, typename Index>
         void launch_conv2d_tiles(
             const float *input,
             const float *filters,
@@ -316,8 +286,7 @@ namespace kl
                 {
                     const auto tiles = std::min(total_tiles - first_tile, max_tiles_per_launch);
                     conv2d_tiled_kernel<filter_height, filter_width, pixels_per_tile, channels_per_tile,
-                                        reduction_tile, threads_per_block, packed_pointwise, combine_batches,
-                                        group_spatial_tiles>
+                                        reduction_tile, threads_per_block, combine_batches>
                         <<<dim3(static_cast<unsigned int>(tiles)), block>>>(
                             input, filters, bias, result, geometry, batch, first_tile);
                     check_hip(hipGetLastError(), "ROCm tiled conv2d kernel launch failed");
@@ -328,61 +297,9 @@ namespace kl
             {
                 const dim3 grid(pixel_tiles, channel_tiles, image_tiles);
                 conv2d_tiled_kernel<filter_height, filter_width, pixels_per_tile, channels_per_tile,
-                                    reduction_tile, threads_per_block, packed_pointwise, combine_batches,
-                                    group_spatial_tiles>
+                                    reduction_tile, threads_per_block, combine_batches>
                     <<<grid, block>>>(input, filters, bias, result, geometry, batch, Index{0});
                 check_hip(hipGetLastError(), "ROCm tiled conv2d kernel launch failed");
-            }
-        }
-
-        template <bool packed_pointwise>
-        void launch_pointwise(
-            const float *input, const float *filters, const float *bias, float *result,
-            const Conv2dGeometry<std::uint32_t> geometry, const std::uint32_t batch)
-        {
-            const auto output_pixels = geometry.output_height * geometry.output_width;
-            // Combining short planes leaves fewer spatial lanes idle on the last tile of each image.
-            if (batch > 1 && output_pixels < 256)
-            {
-                if (geometry.input_channels >= 256)
-                {
-                    if constexpr (packed_pointwise)
-                    {
-                        launch_conv2d_tiles<1, 1, 128, 32, 8, 128, true, true>(
-                            input, filters, bias, result, geometry, batch);
-                    }
-                    else
-                    {
-                        constexpr std::uint32_t large_input_elements = (32 * 1024 * 1024) / sizeof(float);
-                        const auto input_elements = batch * geometry.input_channels *
-                                                    geometry.input_height * geometry.input_width;
-                        if (geometry.output_channels > 64 && input_elements >= large_input_elements)
-                        {
-                            launch_conv2d_tiles<1, 1, 64, 64, 16, 256, false, true, true>(
-                                input, filters, bias, result, geometry, batch);
-                        }
-                        else
-                        {
-                            launch_conv2d_tiles<1, 1, 64, 64, 16, 256, false, true>(
-                                input, filters, bias, result, geometry, batch);
-                        }
-                    }
-                }
-                else
-                {
-                    launch_conv2d_tiles<1, 1, 64, 32, 16, 128, packed_pointwise, true>(
-                        input, filters, bias, result, geometry, batch);
-                }
-            }
-            else if (packed_pointwise && geometry.input_channels >= 32 && geometry.output_channels >= 64)
-            {
-                launch_conv2d_tiles<1, 1, 128, 64, 8, 256, packed_pointwise>(
-                    input, filters, bias, result, geometry, batch);
-            }
-            else
-            {
-                launch_conv2d_tiles<1, 1, 64, 32, 16, 128, packed_pointwise>(
-                    input, filters, bias, result, geometry, batch);
             }
         }
 
@@ -393,7 +310,19 @@ namespace kl
             const auto output_pixels = geometry.output_height * geometry.output_width;
             if (geometry.filter_height == 3 && geometry.filter_width == 3)
             {
-                if (output_pixels <= 64)
+                if (geometry.stride_height == 1 && geometry.stride_width == 1 &&
+                    geometry.padding_height <= 1 && geometry.padding_width <= 1 &&
+                    geometry.input_channels >= 32 && geometry.input_channels <= 128 &&
+                    geometry.output_channels >= 64 && geometry.output_channels <= 128 &&
+                    geometry.output_height >= 16 && geometry.output_width >= 16 && output_pixels >= 512)
+                {
+                    detail::launch_conv2d_rocm_float32_winograd(
+                        input, filters, bias, result,
+                        {geometry.input_height, geometry.input_width, geometry.output_height, geometry.output_width,
+                         geometry.output_channels, geometry.input_channels, geometry.padding_height, geometry.padding_width},
+                        batch);
+                }
+                else if (output_pixels <= 64)
                 {
                     launch_conv2d_tiles<3, 3, 32, 32, 16>(input, filters, bias, result, geometry, batch);
                 }
@@ -489,7 +418,7 @@ namespace kl
         if (!compact_grid)
         {
             const auto geometry = make_geometry<std::size_t>(input_shape, filter_shape, output_shape, options);
-            launch_conv2d_tiles<0, 0, 64, 32, 16, 128, false, true>(
+            launch_conv2d_tiles<0, 0, 64, 32, 16, 128, true>(
                 input_data, filter_data, bias_data, output_data, geometry, batch_size);
             return;
         }
@@ -517,15 +446,12 @@ namespace kl
         }
         else if (geometry.filter_height == 1 && geometry.filter_width == 1)
         {
-            if (geometry.stride_height == 1 && geometry.stride_width == 1 &&
-                geometry.padding_height == 0 && geometry.padding_width == 0)
-            {
-                launch_pointwise<true>(input_data, filter_data, bias_data, output_data, geometry, batch);
-            }
-            else
-            {
-                launch_pointwise<false>(input_data, filter_data, bias_data, output_data, geometry, batch);
-            }
+            detail::launch_rocm_pointwise_conv2d(
+                input_data, filter_data, bias_data, output_data,
+                {geometry.input_height, geometry.input_width, geometry.output_height, geometry.output_width,
+                 geometry.output_channels, geometry.input_channels, geometry.stride_height, geometry.stride_width,
+                 geometry.padding_height, geometry.padding_width},
+                batch);
         }
         else
         {
