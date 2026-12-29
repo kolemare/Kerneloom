@@ -12,6 +12,11 @@ namespace kl
         const Tensor &rhs,
         Tensor &output);
 
+    void add_unchecked(
+        const Tensor &lhs,
+        const Tensor &rhs,
+        Tensor &output);
+
 }
 
 #endif // KL_ADD_HPP

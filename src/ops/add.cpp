@@ -10,15 +10,29 @@
 namespace kl
 {
 
+    void add_unchecked(
+        const Tensor &lhs,
+        [[maybe_unused]] const Tensor &rhs,
+        [[maybe_unused]] Tensor &output)
+    {
+        const DeviceType device_type = lhs.device().type();
+        switch (device_type)
+        {
+#if defined(KL_ENABLE_CPU)
+        case DeviceType::CPU:
+            add_cpu_float32(lhs, rhs, output);
+            return;
+#endif
+
+        default:
+            detail::throw_backend_unavailable(device_type, "add");
+        }
+    }
+
     void add(const Tensor &lhs, const Tensor &rhs, Tensor &output)
     {
         validate_add_inputs(lhs, rhs, output);
-
-#if defined(KL_ENABLE_CPU)
-        add_cpu_float32(lhs, rhs, output);
-#else
-        detail::throw_backend_unavailable(DeviceType::CPU, "add");
-#endif
+        add_unchecked(lhs, rhs, output);
     }
 
 }
