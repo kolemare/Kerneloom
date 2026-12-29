@@ -1,6 +1,7 @@
 #include <cnn/layers/batchnorm2d_layer.hpp>
 
 #include <ops/batchnorm2d.hpp>
+#include <ops/validation/batchnorm2d_validation.hpp>
 
 #include <stdexcept>
 

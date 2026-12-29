@@ -5,7 +5,6 @@
 #include <core/tensor.hpp>
 
 #include <cstddef>
-#include <string_view>
 
 namespace kl
 {
@@ -27,12 +26,6 @@ namespace kl
         const Tensor &input, const Tensor &scale, const Tensor &grad_output,
         const Tensor &saved_mean, const Tensor &saved_inverse_std,
         Tensor &grad_input, Tensor &grad_scale, Tensor &grad_bias, std::size_t valid_samples);
-
-    namespace detail
-    {
-        void validate_batchnorm2d_device(DeviceType device_type, std::string_view operation);
-        void validate_batchnorm2d_options(const BatchNorm2dOptions &options);
-    }
 
 }
 
