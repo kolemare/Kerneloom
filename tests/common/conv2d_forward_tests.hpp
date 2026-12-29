@@ -9,11 +9,14 @@
 #include "options/conv2d_forward_options.hpp"
 
 #include <gtest/gtest.h>
+#include <core/synchronize.hpp>
 #include <ops/conv2d.hpp>
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -132,6 +135,51 @@ namespace kl::test::conv2d_forward
         }
         std::copy(values.begin(), values.end(), static_cast<float *>(tensor.data()));
         return tensor;
+    }
+
+    inline void handlesWidePaddingAndStride(Device device)
+    {
+        const auto input = makeHostTensor({1, 1, 2, 2}, {2.0F, 3.0F, 5.0F, 7.0F}).to(device);
+        const auto filter = makeHostTensor({1, 1, 1, 1}, {2.0F}).to(device);
+        const auto bias = makeHostTensor({1}, {1.0F}).to(device);
+        const kl::Shape output_shape{1, 1, 3, 2};
+        kl::Tensor output(output_shape, kl::DType::Float32, device);
+        const auto expected = makeHostTensor(output_shape, {1.0F, 1.0F, 5.0F, 7.0F, 1.0F, 1.0F});
+        constexpr std::size_t step = std::size_t{std::numeric_limits<std::uint32_t>::max()} + 2;
+
+        kl::conv2d(input, filter, &bias, output, {.stride_h = step, .padding_h = step, .use_bias = true});
+
+        EXPECT_TRUE(kl::test::tensorCompare(expected, output, 0.0, 0.0, 0.0));
+    }
+
+    inline void omitsPaddedTapsWithInfiniteWeights(
+        Device device, std::size_t input_channels = 1, std::size_t output_channels = 8, std::size_t batch = 1)
+    {
+        constexpr std::size_t size = 33;
+        kl::Tensor host_input({batch, input_channels, size, size});
+        auto *input_values = static_cast<float *>(host_input.data());
+        std::fill_n(input_values, host_input.numel(), 1.0F);
+
+        kl::Tensor host_filters({output_channels, input_channels, 3, 3});
+        auto *filter_values = static_cast<float *>(host_filters.data());
+        std::fill_n(filter_values, host_filters.numel(), 1.0F);
+        filter_values[0] = std::numeric_limits<float>::infinity();
+
+        const auto input = host_input.to(device);
+        const auto filters = host_filters.to(device);
+        kl::Tensor output({batch, output_channels, size, size}, kl::DType::Float32, device);
+        kl::conv2d(input, filters, nullptr, output, {.padding_h = 1, .padding_w = 1});
+
+        kl::synchronize(device);
+        const auto host_output = output.to(kl::Device::cpu());
+        const auto *values = static_cast<const float *>(host_output.data());
+        for (std::size_t image = 0; image < batch; ++image)
+        {
+            const auto *channel = values + image * output_channels * size * size;
+            EXPECT_EQ(channel[0], 4.0F * static_cast<float>(input_channels));
+            EXPECT_EQ(channel[size + 1], std::numeric_limits<float>::infinity());
+            EXPECT_EQ(channel[size * size - 1], std::numeric_limits<float>::infinity());
+        }
     }
 
     inline void crossCorrelatesAndBroadcastsBias(Device device)

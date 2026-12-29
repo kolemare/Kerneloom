@@ -5,13 +5,7 @@
 #include "common/conv2d_forward_tests.hpp"
 #include "suites/rocm/vendor/miopen_conv2d.hiph"
 
-#include <core/synchronize.hpp>
 #include <kernels/rocm/conv2d/conv2d_rocm_float32_tiled.hiph>
-
-#include <algorithm>
-#include <cstddef>
-#include <cstdint>
-#include <limits>
 
 namespace
 {
@@ -58,19 +52,7 @@ TEST(Conv2dForwardRocmFloat32, HandlesBatchBeyondGridZ)
 
 TEST(Conv2dForwardRocmFloat32, HandlesWidePaddingAndStride)
 {
-    const auto device = kl::Device::rocm();
-    using kl::test::conv2d_forward::makeHostTensor;
-    const auto input = makeHostTensor({1, 1, 2, 2}, {2.0F, 3.0F, 5.0F, 7.0F}).to(device);
-    const auto filter = makeHostTensor({1, 1, 1, 1}, {2.0F}).to(device);
-    const auto bias = makeHostTensor({1}, {1.0F}).to(device);
-    const kl::Shape output_shape{1, 1, 3, 2};
-    kl::Tensor output(output_shape, kl::DType::Float32, device);
-    const auto expected = makeHostTensor(output_shape, {1.0F, 1.0F, 5.0F, 7.0F, 1.0F, 1.0F});
-    constexpr std::size_t step = std::size_t{std::numeric_limits<std::uint32_t>::max()} + 2;
-
-    kl::conv2d(input, filter, &bias, output, {.stride_h = step, .padding_h = step, .use_bias = true});
-
-    EXPECT_TRUE(kl::test::tensorCompare(expected, output, 0.0, 0.0, 0.0));
+    kl::test::conv2d_forward::handlesWidePaddingAndStride(kl::Device::rocm());
 }
 
 TEST(Conv2dForwardRocmFloat32, MatchesMIOpen_Padded5x5)
@@ -89,26 +71,7 @@ TEST(Conv2dForwardRocmFloat32, MatchesMIOpen_GroupedStridedPointwiseTiles)
 
 TEST(Conv2dForwardRocmFloat32, OmitsPaddedTapsWithInfiniteWeights)
 {
-    const auto device = kl::Device::rocm();
-    kl::Tensor host_input({1, 1, 33, 33});
-    auto *input_values = static_cast<float *>(host_input.data());
-    std::fill_n(input_values, host_input.numel(), 1.0F);
-
-    kl::Tensor host_filters({8, 1, 3, 3});
-    auto *filter_values = static_cast<float *>(host_filters.data());
-    std::fill_n(filter_values, host_filters.numel(), 1.0F);
-    filter_values[0] = std::numeric_limits<float>::infinity();
-
-    const auto input = host_input.to(device);
-    const auto filters = host_filters.to(device);
-    kl::Tensor output({1, 8, 33, 33}, kl::DType::Float32, device);
-    kl::conv2d(input, filters, nullptr, output, {.padding_h = 1, .padding_w = 1});
-
-    kl::synchronize(device);
-    const auto host_output = output.to(kl::Device::cpu());
-    const auto *values = static_cast<const float *>(host_output.data());
-    EXPECT_EQ(values[0], 4.0F);
-    EXPECT_EQ(values[34], std::numeric_limits<float>::infinity());
+    kl::test::conv2d_forward::omitsPaddedTapsWithInfiniteWeights(kl::Device::rocm());
 }
 
 TEST(Conv2dForwardRocmFloat32, RejectsInvalidGeometry)

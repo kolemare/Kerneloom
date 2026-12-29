@@ -8,7 +8,7 @@
 #endif
 
 #if defined(KL_ENABLE_CUDA)
-#include <kernels/cuda/conv2d/conv2d_cuda_float32_general.cuh>
+#include <kernels/cuda/conv2d/conv2d_cuda_float32_tiled.cuh>
 #endif
 
 #if defined(KL_ENABLE_ROCM)
@@ -41,7 +41,7 @@ namespace kl
 
 #if defined(KL_ENABLE_CUDA)
         case DeviceType::CUDA:
-            conv2d_cuda_float32_general(
+            conv2d_cuda_float32_tiled(
                 input,
                 kernels,
                 bias,

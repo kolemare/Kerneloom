@@ -1,5 +1,5 @@
-#ifndef KL_CONV2D_CUDA_FLOAT32_GENERAL_CUH
-#define KL_CONV2D_CUDA_FLOAT32_GENERAL_CUH
+#ifndef KL_CONV2D_CUDA_FLOAT32_TILED_CUH
+#define KL_CONV2D_CUDA_FLOAT32_TILED_CUH
 
 #include <cnn/options/conv2d_options.hpp>
 #include <core/tensor.hpp>
@@ -7,7 +7,7 @@
 namespace kl
 {
 
-    void conv2d_cuda_float32_general(
+    void conv2d_cuda_float32_tiled(
         const Tensor &input,
         const Tensor &kernels,
         const Tensor *bias,
@@ -16,4 +16,4 @@ namespace kl
 
 }
 
-#endif // KL_CONV2D_CUDA_FLOAT32_GENERAL_CUH
+#endif // KL_CONV2D_CUDA_FLOAT32_TILED_CUH
